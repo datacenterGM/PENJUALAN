@@ -1644,16 +1644,19 @@
         ws.getRow(br).height = 16 * catatan.split('\n').reduce((t, l) => t + Math.max(1, Math.ceil(l.length / (lebar * 0.9))), 0);
         br += 2;
       }
-      const kanan = Math.max(n, 4);   // blok tanda tangan kanan tidak boleh tumpang tindih dengan blok kiri (kolom 2-3)
-      const ttd = (baris, kiri, kn) => [[2, 3, kiri], [kanan, kanan + 1, kn]].forEach(([a, b, teks]) => {
-        ws.mergeCells(baris, a, baris, b);
+      // Tanda tangan sejajar tabel (kolom B s/d n+1). Tabel satu bulan hanya 2 kolom: kiri di B, kanan di C (C dilebarkan agar tanggal muat).
+      const sempit = n < 4;
+      if (sempit) ws.getColumn(3).width = Math.max(ws.getColumn(3).width || 0, 32);
+      const blok = sempit ? [[2, 2], [3, 3]] : [[2, 3], [n, n + 1]];
+      const ttd = (baris, kiri, kn) => [[blok[0], kiri], [blok[1], kn]].forEach(([[a, b], teks]) => {
+        if (b > a) ws.mergeCells(baris, a, baris, b);
         ws.getCell(baris, a).value = teks;
         ws.getCell(baris, a).alignment = { horizontal: 'center' };
       });
       ttd(br, '', 'Karanganyar, ' + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }));
       ttd(br + 1, 'Dibuat oleh,', 'Mengetahui,');
       ttd(br + 5, '(.............................)', '(.............................)');
-      ws.pageSetup.printArea = 'B1:' + ws.getColumn(Math.max(n + 1, kanan + 1)).letter + (br + 5);
+      ws.pageSetup.printArea = 'B1:' + ws.getColumn(n + 1).letter + (br + 5);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       a.download = 'Laporan Laba Rugi' + (monthFilter ? ' - ' + lrNama(monthFilter) : '') + '.xlsx';
