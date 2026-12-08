@@ -1182,7 +1182,8 @@
     }
 
     /* ===== Aturan klasifikasi ===== */
-    const MINYAK_RE = /FITRI/i;
+    // Produk satu supplier Minyak Fitri: tambah nama produk lain dengan | di sini
+    const MINYAK_RE = /FITRI|FORVITA/i;
     // Produk NON-PKP: dipisah dari Rupa-Rupa. Tambah produk lain dengan menambah pola di sini, pisahkan dengan |
     const NONPKP_RE = /SAMBAL\s+REF+IL\s+600\s*ML/i;
     const isCash  = r => /^cash$/i.test(String(r.Pembayaran || '').trim());
