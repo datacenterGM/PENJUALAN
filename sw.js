@@ -1,5 +1,5 @@
 // Jaringan dulu, cache sebagai cadangan saat offline.
-const CACHE = 'gajahmas-v4';
+const CACHE = 'gajahmas-v5';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js',
   'https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js'];

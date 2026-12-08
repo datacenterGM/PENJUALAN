@@ -414,6 +414,9 @@
     :root[data-theme="dark"] [id^="table-penjualan_laporan"] tr.lap-total td { background: #4a2634; }
 
     /* ===== Laba Rugi ===== */
+    .lr-nama { border:1px solid transparent; background:transparent; font:inherit; color:var(--text); padding:.2rem .35rem; border-radius:4px; width:calc(100% - 2rem); min-width:10rem; }
+    .lr-nama:hover { border-color:var(--border); }
+    .lr-nama:focus { border-color:#0d47a1; background:var(--card); outline:none; }
     .lr-add { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin:.8rem .5rem .4rem; }
     .lr-add input { padding:.35rem .6rem; border:1px solid var(--border); border-radius:6px; font-size:.85rem; background:var(--card); color:var(--text); min-width:230px; outline:none; }
     .lr-in { width:140px; max-width:100%; padding:.25rem .45rem; border:1px solid var(--border); border-radius:4px; text-align:right; font-size:.85rem; background:var(--card); color:var(--text); outline:none; }
@@ -1595,10 +1598,12 @@
       const periode = monthFilter ? lrNama(monthFilter) : 'Semua Bulan';
       let h = '<h3 style="margin:1rem .5rem .4rem">Laporan Laba Rugi - ' + pe(periode) +
         ' <button class="btn-sm" style="width:auto;display:inline-block" type="button" onclick="unduhLabaRugi()">⬇ Unduh Excel</button></h3>' +
-        '<div class="lr-add"><input type="text" id="lrNew" maxlength="60" placeholder="Nama pos biaya baru (mis. Servis kendaraan)"><button class="btn-sm" style="width:auto" type="button" id="lrAdd">+ Tambah pos biaya</button></div>' +
         '<table><thead><tr><th>Keterangan</th>' + ks.map(k => '<th>' + pe(lrNama(k)) + '</th>').join('') + '</tr></thead><tbody>';
       R.forEach((row, ri) => {
-        h += '<tr class="lr-' + (row.t === 'biaya' || row.t === 'item' ? 'item' : row.t) + '"><td class="lr-l">' + pe(row.l) +
+        if (row.t === 'tot' && row.l === 'TOTAL BIAYA OPERASIONAL')
+          h += '<tr class="lr-item"><td colspan="' + (ks.length + 1) + '"><button class="btn-sm btn-upload" style="width:auto" type="button" data-act="lrBaris">+ Baris</button></td></tr>';
+        h += '<tr class="lr-' + (row.t === 'biaya' || row.t === 'item' ? 'item' : row.t) + '"><td class="lr-l">' +
+          (row.t === 'biaya' ? '<input class="lr-nama" type="text" maxlength="60" autocomplete="off" data-n="' + row.i + '" value="' + pe(row.l) + '" title="Klik untuk mengganti nama pos biaya">' : pe(row.l)) +
           (row.t === 'biaya' ? '<button class="lr-x" type="button" data-del="' + row.i + '" title="Hapus pos biaya ini">×</button>' : '') + '</td>';
         row.v.forEach((v, ci) => {
           if (row.t === 'sec') h += '<td></td>';
@@ -1647,8 +1652,28 @@
         lrSimpan();
         renderLabaRugi();
       }
+      box.addEventListener('change', e => {
+        const el = e.target;
+        if (!el.classList || !el.classList.contains('lr-nama')) return;
+        const lama = lrBiaya.names[+el.dataset.n], baru = el.value.trim();
+        if (lama === undefined || baru === lama) return;
+        if (!baru || lrBiaya.names.includes(baru)) { el.value = lama; alert(baru ? 'Nama pos biaya "' + baru + '" sudah ada.' : 'Nama pos biaya tidak boleh kosong.'); return; }
+        lrBiaya.names[+el.dataset.n] = baru;
+        Object.values(lrBiaya.vals).forEach(v => { if (lama in v) { v[baru] = v[lama]; delete v[lama]; } });
+        lrSimpan();
+      });
       box.addEventListener('click', e => {
         if (e.target.id === 'lrAdd') { tambah(); return; }
+        if (e.target.dataset && e.target.dataset.act === 'lrBaris') {
+          let nama = 'Biaya baru', i = 2;
+          while (lrBiaya.names.includes(nama)) nama = 'Biaya baru ' + i++;
+          lrBiaya.names.push(nama);
+          lrSimpan();
+          renderLabaRugi();
+          const el = document.querySelector('#table-penjualan_labarugi .lr-nama[data-n="' + (lrBiaya.names.length - 1) + '"]');
+          if (el) { el.focus(); el.select(); }
+          return;
+        }
         const b = e.target.closest && e.target.closest('[data-del]');
         if (!b) return;
         const n = lrBiaya.names[+b.dataset.del];
@@ -1658,7 +1683,7 @@
         lrSimpan();
         renderLabaRugi();
       });
-      box.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lrNew') tambah(); });
+      box.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lrNew') tambah(); else if (e.key === 'Enter' && e.target.classList.contains('lr-nama')) e.target.blur(); });
     })();
     async function unduhLabaRugi() {
       if (!window.ExcelJS) { alert('Pustaka Excel belum termuat. Cek koneksi internet lalu muat ulang halaman.'); return; }
