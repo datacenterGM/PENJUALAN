@@ -413,6 +413,24 @@
     [id^="table-penjualan_laporan"] tr.lap-total td { background: #fde4ec; font-weight: 700; }
     :root[data-theme="dark"] [id^="table-penjualan_laporan"] tr.lap-total td { background: #4a2634; }
 
+    /* ===== Laba Rugi ===== */
+    .lr-add { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin:.8rem .5rem .4rem; }
+    .lr-add input { padding:.35rem .6rem; border:1px solid var(--border); border-radius:6px; font-size:.85rem; background:var(--card); color:var(--text); min-width:230px; outline:none; }
+    .lr-in { width:140px; max-width:100%; padding:.25rem .45rem; border:1px solid var(--border); border-radius:4px; text-align:right; font-size:.85rem; background:var(--card); color:var(--text); outline:none; }
+    .lr-in:focus, .lr-add input:focus { border-color:#0d47a1; }
+    .lr-x { background:none; border:none; color:#c62828; cursor:pointer; font-size:1rem; line-height:1; padding:0 .35rem; border-radius:4px; margin-left:.35rem; }
+    .lr-x:hover { background:#ffebee; }
+    .lr-note { font-size:.8rem; color:var(--muted); margin:.4rem .5rem; }
+    #table-penjualan_labarugi td.lr-l { white-space:nowrap; }
+    #table-penjualan_labarugi tr.lr-sec td { font-weight:700; background:#eceff1; }
+    #table-penjualan_labarugi tr.lr-tot td { font-weight:700; background:#fde4ec; }
+    #table-penjualan_labarugi tr.lr-grand td { font-weight:700; background:#c8e6c9; }
+    #table-penjualan_labarugi tr.lr-pct td { font-style:italic; color:var(--muted); }
+    :root[data-theme="dark"] #table-penjualan_labarugi tr.lr-sec td { background:#21262d; }
+    :root[data-theme="dark"] #table-penjualan_labarugi tr.lr-tot td { background:#4a2634; }
+    :root[data-theme="dark"] #table-penjualan_labarugi tr.lr-grand td { background:#1e4d2b; }
+    :root[data-theme="dark"] .lr-x:hover { background:#3a1d1d; }
+
     /* === Tab -> Dropdown === */
     .tabs .tab { display: none; }
     .tabs .tab[data-tab^="penjualan_"] { display: inline-block; }
@@ -469,6 +487,7 @@
         <button class="tab" data-tab="penjualan_rupa">Penjualan Rupa-Rupa</button>
         <button class="tab" data-tab="penjualan_laporan">Laporan Bulanan Fitri</button>
         <button class="tab" data-tab="penjualan_laporan_rupa">Laporan Bulanan Rupa-Rupa</button>
+        <button class="tab" data-tab="penjualan_labarugi">Laba Rugi</button>
         <button class="tab" data-tab="penjualan_nonpkp">Penjualan Produk Khusus</button>
         <button class="tab" data-tab="penjualan_laporan_nonpkp">Laporan Produk Khusus</button>
         <button class="tab" data-tab="batal">⚠ Pelacak Batal <span class="tab-n" id="batalN"></span></button>
@@ -514,9 +533,13 @@
               <div id="hbList"></div>
             </div>
             <div class="dropdown-section">
-              <h4>Produk Khusus</h4>
-              <button class="dd-link" type="button" onclick="bukaTab('penjualan_nonpkp')">📄 Penjualan Produk Khusus</button>
-              <button class="dd-link" type="button" onclick="bukaTab('penjualan_laporan_nonpkp')">📊 Laporan Produk Khusus</button>
+              <h4 style="display:flex;align-items:center;justify-content:space-between;">Produk Khusus
+                <label style="display:flex;align-items:center;gap:.35rem;cursor:pointer;text-transform:none;letter-spacing:0;font-weight:500;"><input type="checkbox" id="khususToggle"> Tampilkan</label>
+              </h4>
+              <div id="khususLinks">
+                <button class="dd-link" type="button" onclick="bukaTab('penjualan_nonpkp')">📄 Penjualan Produk Khusus</button>
+                <button class="dd-link" type="button" onclick="bukaTab('penjualan_laporan_nonpkp')">📊 Laporan Produk Khusus</button>
+              </div>
             </div>
             <div class="dropdown-section" id="clearAllSection" style="display:none;">
               <button class="btn-sm btn-danger" onclick="clearAllData()">
@@ -596,6 +619,9 @@
       <div class="tab-content" id="tab-penjualan_laporan_rupa">
         <div class="table-wrapper"><div id="table-penjualan_laporan_rupa"></div></div>
       </div>
+      <div class="tab-content" id="tab-penjualan_labarugi">
+        <div class="table-wrapper"><div id="table-penjualan_labarugi"></div></div>
+      </div>
       <div class="tab-content" id="tab-penjualan_laporan_nonpkp">
         <div class="table-wrapper"><div id="table-penjualan_laporan_nonpkp"></div></div>
       </div>
@@ -639,6 +665,7 @@
       penjualan_rupa:  { data: [], filtered: [], page: 1, search: '' },
       penjualan_laporan: { data: [], filtered: [], page: 1, search: '' },
       penjualan_laporan_rupa: { data: [], filtered: [], page: 1, search: '' },
+      penjualan_labarugi: { data: [], filtered: [], page: 1, search: '' },
       penjualan_nonpkp: { data: [], filtered: [], page: 1, search: '' },
       penjualan_laporan_nonpkp: { data: [], filtered: [], page: 1, search: '' },
       batal:       { data: [], filtered: [], page: 1, search: '' },
@@ -1183,7 +1210,7 @@
     function updateKpi(key) {
       const box = document.getElementById('kpiCards');
       if (!box) return;
-      if (key === 'batal' || key.startsWith('penjualan_laporan') || !tabState[key]) { box.style.display = 'none'; return; }
+      if (key === 'batal' || key === 'penjualan_labarugi' || key.startsWith('penjualan_laporan') || !tabState[key]) { box.style.display = 'none'; return; }
       box.style.display = 'grid';
       const rows = tabState[key].filtered || [];
       let omzet = 0, hpp = 0, cash = 0, tempo = 0, n = 0, skipped = 0;
@@ -1420,10 +1447,225 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
 
+    /* ===== Laba Rugi sederhana =====
+       Penjualan = Cash + Tempo (Minyak Fitri + Rupa-Rupa + Produk Khusus), faktur batal tidak dihitung.
+       HPP = Harga Beli x Qty. Biaya operasional diisi manual per bulan, disimpan di perangkat ini (localStorage). */
+    const LR_KEY = 'baru-biaya-labarugi';
+    const LR_DEF = ['Gaji Karyawan', 'Transport / BBM', 'Listrik, Air & Telepon', 'Sewa', 'Biaya Lain-lain'];
+    let lrBiaya = { names: LR_DEF.slice(), vals: {} };
+    try { const s = JSON.parse(localStorage.getItem(LR_KEY)); if (s && Array.isArray(s.names) && s.vals && typeof s.vals === 'object') lrBiaya = s; } catch (e) {}
+    function lrSimpan() { try { localStorage.setItem(LR_KEY, JSON.stringify(lrBiaya)); } catch (e) {} }
+    let khususTampil = true;   // saklar "Tampilkan" Produk Khusus (menu); bila mati, tidak ikut dihitung di Laba Rugi
+    const lrVal = (k, n) => Number((lrBiaya.vals[k] || {})[n]) || 0;
+    const lrNama = k => k === 'TOTAL' ? 'TOTAL' : k ? BULAN[parseInt(k.split('-')[1], 10) - 1] + ' ' + k.split('-')[0] : 'Tanpa tanggal';
+    const lrFmt = v => typeof v === 'number' ? Math.round(v).toLocaleString('id-ID') : String(v);
+    const lrPct = v => typeof v === 'number' ? (v * 100).toFixed(2).replace('.', ',') + '%' : '-';
+
+    function lrCols() {
+      const rows = [...new Set([].concat(tabState.penjualan_fitri.data, tabState.penjualan_rupa.data, tabState.penjualan_nonpkp.data))]
+        .filter(r => !batalMap[fkey(r)] && !r._pair);
+      const per = new Map();
+      rows.forEach(r => {
+        const p = String(r.Produk || ''), tot = Number(r.Total) || 0;
+        if (!khususTampil && !MINYAK_RE.test(p) && NONPKP_RE.test(p)) return;   // Produk Khusus disembunyikan
+        const k = monthKey(r.Tanggal) || '';
+        const g = per.get(k) || { k, fitri: 0, rupa: 0, khusus: 0, hpp: 0 };
+        if (MINYAK_RE.test(p)) g.fitri += tot; else if (NONPKP_RE.test(p)) g.khusus += tot; else g.rupa += tot;
+        g.hpp += (Number(r['Harga Beli']) || 0) * (Number(r.Jumlah) || 0);
+        per.set(k, g);
+      });
+      let cols = [...per.values()].sort((a, b) => String(a.k).localeCompare(String(b.k)));
+      if (monthFilter) cols = cols.filter(c => c.k === monthFilter);
+      return cols;
+    }
+    function lrAgg(cols, k) {
+      const list = k === 'TOTAL' ? cols : cols.filter(c => c.k === k);
+      const s = f => list.reduce((t, c) => t + f(c), 0);
+      const fitri = s(c => c.fitri), rupa = s(c => c.rupa), khusus = s(c => c.khusus), hpp = s(c => c.hpp);
+      const jual = fitri + rupa + khusus, biaya = s(c => lrBiaya.names.reduce((t, n) => t + lrVal(c.k, n), 0));
+      return { fitri, rupa, khusus, jual, hpp, kotor: jual - hpp, biaya, bersih: jual - hpp - biaya };
+    }
+    // Satu sumber data untuk tampilan layar dan Excel.
+    function lrBuild() {
+      const cols = lrCols();
+      const ks = cols.map(c => c.k).concat(!monthFilter && cols.length > 1 ? ['TOTAL'] : []);
+      const ag = ks.map(k => lrAgg(cols, k));
+      const R = [];
+      const sec = l => R.push({ t: 'sec', l, v: ks.map(() => '') });
+      const num = (t, l, f) => R.push({ t, l, v: ag.map(f) });
+      sec('PENDAPATAN');
+      [['fitri', 'Penjualan Minyak Fitri'], ['rupa', 'Penjualan Rupa-Rupa'], ['khusus', 'Penjualan Produk Khusus']]
+        .forEach(([f, l]) => { if (ag.some(a => a[f])) num('item', l, a => a[f]); });
+      num('tot', 'TOTAL PENJUALAN', a => a.jual);
+      sec('HARGA POKOK PENJUALAN');
+      num('item', 'HPP (Harga Beli × Qty)', a => a.hpp);
+      num('tot', 'LABA KOTOR', a => a.kotor);
+      num('pct', 'Margin Laba Kotor', a => a.jual ? a.kotor / a.jual : '-');
+      sec('BIAYA OPERASIONAL');
+      lrBiaya.names.forEach((n, i) => R.push({ t: 'biaya', l: n, i, v: ks.map(k => k === 'TOTAL' ? cols.reduce((s, c) => s + lrVal(c.k, n), 0) : lrVal(k, n)) }));
+      num('tot', 'TOTAL BIAYA OPERASIONAL', a => a.biaya);
+      num('grand', 'LABA BERSIH', a => a.bersih);
+      num('pct', 'Margin Laba Bersih', a => a.jual ? a.bersih / a.jual : '-');
+      return { cols, ks, R };
+    }
+    function renderLabaRugi() {
+      const box = document.getElementById('table-penjualan_labarugi');
+      const { cols, ks, R } = lrBuild();
+      if (!cols.length) { box.innerHTML = '<div class="empty-msg">Tidak ada data</div>'; return; }
+      const periode = monthFilter ? lrNama(monthFilter) : 'Semua Bulan';
+      let h = '<h3 style="margin:1rem .5rem .4rem">Laporan Laba Rugi - ' + pe(periode) +
+        ' <button class="btn-sm" style="width:auto;display:inline-block" type="button" onclick="unduhLabaRugi()">⬇ Unduh Excel</button></h3>' +
+        '<div class="lr-add"><input type="text" id="lrNew" maxlength="60" placeholder="Nama pos biaya baru (mis. Servis kendaraan)"><button class="btn-sm" style="width:auto" type="button" id="lrAdd">+ Tambah pos biaya</button></div>' +
+        '<table><thead><tr><th>Keterangan</th>' + ks.map(k => '<th>' + pe(lrNama(k)) + '</th>').join('') + '</tr></thead><tbody>';
+      R.forEach((row, ri) => {
+        h += '<tr class="lr-' + (row.t === 'biaya' || row.t === 'item' ? 'item' : row.t) + '"><td class="lr-l">' + pe(row.l) +
+          (row.t === 'biaya' ? '<button class="lr-x" type="button" data-del="' + row.i + '" title="Hapus pos biaya ini">×</button>' : '') + '</td>';
+        row.v.forEach((v, ci) => {
+          if (row.t === 'sec') h += '<td></td>';
+          else if (row.t === 'biaya' && ks[ci] !== 'TOTAL') h += '<td class="num"><input class="lr-in" inputmode="numeric" autocomplete="off" placeholder="0" data-k="' + pe(ks[ci]) + '" data-n="' + row.i + '" value="' + (v ? lrFmt(v) : '') + '"></td>';
+          else h += '<td class="num" data-r="' + ri + '" data-c="' + ci + '">' + (row.t === 'pct' ? lrPct(v) : lrFmt(v)) + '</td>';
+        });
+        h += '</tr>';
+      });
+      h += '</tbody></table>' +
+        '<div class="lr-note">Penjualan = omzet Cash + Tempo (faktur batal tidak dihitung). HPP = Harga Beli × Qty. Biaya operasional diisi manual per bulan dan tersimpan otomatis di perangkat ini. Filter Sales tidak berlaku di laporan ini.' + (khususTampil ? '' : ' <b>Produk Khusus sedang disembunyikan, tidak ikut dihitung.</b>') + '</div>' +
+        '<textarea rows="3" style="width:100%;margin:.5rem 0;padding:.5rem" placeholder="Catatan (ikut masuk ke Excel)" oninput="lrCatatan(this.value)">' +
+        pe(catatanLap['Laba Rugi'] || '') + '</textarea>';
+      box.innerHTML = h;
+    }
+    // Hitung ulang angka tanpa menggambar ulang tabel (agar kursor di kolom isian tidak hilang).
+    function lrRefresh() {
+      const { R } = lrBuild();
+      document.querySelectorAll('#table-penjualan_labarugi td[data-r]').forEach(td => {
+        const row = R[+td.dataset.r], v = row && row.v[+td.dataset.c];
+        if (row) td.textContent = row.t === 'pct' ? lrPct(v) : lrFmt(v);
+      });
+    }
+    function lrCatatan(teks) {
+      catatanLap['Laba Rugi'] = teks;
+      try { localStorage.setItem('baru-catatan-laporan', JSON.stringify(catatanLap)); } catch (e) {}
+    }
+    (function lrInit() {
+      const box = document.getElementById('table-penjualan_labarugi');
+      box.addEventListener('input', e => {
+        const el = e.target;
+        if (!el.classList || !el.classList.contains('lr-in')) return;
+        const n = lrBiaya.names[+el.dataset.n], k = el.dataset.k;
+        if (n === undefined) return;
+        const angka = Number(el.value.replace(/\D/g, '')) || 0;
+        el.value = angka ? angka.toLocaleString('id-ID') : '';
+        lrBiaya.vals[k] = lrBiaya.vals[k] || {};
+        if (angka) lrBiaya.vals[k][n] = angka; else delete lrBiaya.vals[k][n];
+        lrSimpan();
+        lrRefresh();
+      });
+      function tambah() {
+        const inp = document.getElementById('lrNew');
+        const nama = (inp && inp.value || '').trim();
+        if (!nama || lrBiaya.names.includes(nama)) { if (inp) inp.focus(); return; }
+        lrBiaya.names.push(nama);
+        lrSimpan();
+        renderLabaRugi();
+      }
+      box.addEventListener('click', e => {
+        if (e.target.id === 'lrAdd') { tambah(); return; }
+        const b = e.target.closest && e.target.closest('[data-del]');
+        if (!b) return;
+        const n = lrBiaya.names[+b.dataset.del];
+        if (n === undefined || !confirm('Hapus pos biaya "' + n + '" beserta angkanya di semua bulan?')) return;
+        lrBiaya.names.splice(+b.dataset.del, 1);
+        Object.keys(lrBiaya.vals).forEach(k => { delete lrBiaya.vals[k][n]; });
+        lrSimpan();
+        renderLabaRugi();
+      });
+      box.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'lrNew') tambah(); });
+    })();
+    async function unduhLabaRugi() {
+      if (!window.ExcelJS) { alert('Pustaka Excel belum termuat. Cek koneksi internet lalu muat ulang halaman.'); return; }
+      const { ks, R } = lrBuild();
+      if (!ks.length) return;
+      const n = ks.length + 1;   // jumlah kolom tabel (Keterangan + bulan)
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet('Laba Rugi', {
+        pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true,
+          margins: { left: 0.4, right: 0.4, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 }, printTitlesRow: '8:8' },
+        headerFooter: { oddFooter: '&CHalaman &P dari &N' }
+      });
+      ws.getCell('B3').value = 'CV. GAJAH MAS';
+      ws.getCell('B4').value = 'Dk.Candi RT 01 RW 01 Karanganyar Kebumen';
+      ['LAPORAN LABA RUGI', 'Periode: ' + (monthFilter ? lrNama(monthFilter) : 'Semua Bulan')].forEach((teks, r) => {
+        ws.mergeCells(5 + r, 2, 5 + r, n + 1);
+        const c = ws.getCell(5 + r, 2);
+        c.value = teks;
+        c.font = { bold: true, size: r ? 12 : 14 };
+        c.alignment = { horizontal: 'center' };
+      });
+      const garis = { style: 'thin' };
+      const isi = (argb) => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
+      [{ t: 'head', l: 'Keterangan', v: ks.map(lrNama) }, ...R].forEach((row, r) => {
+        const xr = ws.getRow(8 + r);
+        xr.height = 22;
+        [row.l, ...row.v].forEach((val, j) => {
+          const c = xr.getCell(j + 2);
+          c.value = val;
+          c.border = { top: garis, bottom: garis, left: garis, right: garis };
+          if (row.t === 'head') {
+            c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+            c.fill = isi('FF2600AA');
+            c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+            return;
+          }
+          if (j && typeof val === 'number') c.numFmt = row.t === 'pct' ? '0.00%' : '#,##0;-#,##0';
+          if (j) c.alignment = { horizontal: 'right' };
+          if (row.t === 'sec') { c.font = { bold: true }; c.fill = isi('FFECEFF1'); }
+          else if (row.t === 'tot') { c.font = { bold: true }; c.fill = isi('FFFDE4EC'); }
+          else if (row.t === 'grand') { c.font = { bold: true }; c.fill = isi('FFC8E6C9'); }
+          else if (row.t === 'pct') c.font = { italic: true };
+        });
+      });
+      ws.getColumn(1).width = 8.5;
+      ws.getColumn(2).width = Math.min(48, Math.max(30, ...R.map(x => String(x.l).length + 4)));
+      ks.forEach((k, j) => {
+        const lebar = Math.max(16, lrNama(k).length + 4, ...R.map(x => (typeof x.v[j] === 'number' ? lrFmt(x.v[j]) : '').length + 4));
+        ws.getColumn(j + 3).width = Math.min(26, lebar);
+      });
+      let br = 8 + R.length + 3;
+      const catatan = String(catatanLap['Laba Rugi'] || '').trim();
+      if (catatan) {
+        ws.getCell(br, 2).value = 'Catatan:';
+        ws.getCell(br, 2).font = { bold: true };
+        br++;
+        ws.mergeCells(br, 2, br, n + 1);
+        const c = ws.getCell(br, 2);
+        c.value = catatan;
+        c.alignment = { wrapText: true, vertical: 'top' };
+        let lebar = 0;
+        for (let j = 2; j <= n + 1; j++) lebar += ws.getColumn(j).width || 10;
+        ws.getRow(br).height = 16 * catatan.split('\n').reduce((t, l) => t + Math.max(1, Math.ceil(l.length / (lebar * 0.9))), 0);
+        br += 2;
+      }
+      const kanan = Math.max(n, 4);   // blok tanda tangan kanan tidak boleh tumpang tindih dengan blok kiri (kolom 2-3)
+      const ttd = (baris, kiri, kn) => [[2, 3, kiri], [kanan, kanan + 1, kn]].forEach(([a, b, teks]) => {
+        ws.mergeCells(baris, a, baris, b);
+        ws.getCell(baris, a).value = teks;
+        ws.getCell(baris, a).alignment = { horizontal: 'center' };
+      });
+      ttd(br, '', 'Karanganyar, ' + new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }));
+      ttd(br + 1, 'Dibuat oleh,', 'Mengetahui,');
+      ttd(br + 5, '(.............................)', '(.............................)');
+      ws.pageSetup.printArea = 'B1:' + ws.getColumn(Math.max(n + 1, kanan + 1)).letter + (br + 5);
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = 'Laporan Laba Rugi' + (monthFilter ? ' - ' + lrNama(monthFilter) : '') + '.xlsx';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
     function renderTab(key) {
       if (tabState[key].dirty) applyFilter(key);
       updateKpi(key);
       if (key === 'batal') { renderBatal(); return; }
+      if (key === 'penjualan_labarugi') { renderLabaRugi(); return; }
       if (key.startsWith('penjualan_laporan')) { renderLaporan(); return; }
       const st = tabState[key];
       const totalRows = st.filtered.length;
@@ -1864,6 +2106,26 @@
       const mo = new MutationObserver(sync);
       btns().forEach(b => mo.observe(b, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] }));
       sync();
+    })();
+
+    /* ===== Menu Produk Khusus: bisa ditampilkan / disembunyikan ===== */
+    (function khususToggle() {
+      const KEY = 'baru-tampil-khusus', cb = document.getElementById('khususToggle'), box = document.getElementById('khususLinks');
+      let on = true;
+      try { on = localStorage.getItem(KEY) !== '0'; } catch (e) {}
+      function apply() {
+        cb.checked = on;
+        khususTampil = on;
+        box.style.display = on ? '' : 'none';
+        if (!on && /nonpkp$/.test(currentTab)) bukaTab('lengkap');   // sedang membuka tab Produk Khusus: pindah ke Data Lengkap
+      }
+      cb.addEventListener('change', () => {
+        on = cb.checked;
+        try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
+        apply();
+        if (currentTab === 'penjualan_labarugi') renderLabaRugi();
+      });
+      apply();
     })();
 
     loadBatal().then(loadHarga).then(loadPJ);
