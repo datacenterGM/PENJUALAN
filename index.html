@@ -1553,7 +1553,7 @@
         if (!khususTampil && !MINYAK_RE.test(p) && NONPKP_RE.test(p)) return;   // Produk Khusus disembunyikan
         const k = monthKey(r.Tanggal) || '';
         const g = per.get(k) || { k, fitri: 0, rupa: 0, khusus: 0, hpp: 0 };
-        if (MINYAK_RE.test(p)) g.fitri += tot; else if (NONPKP_RE.test(p)) g.khusus += tot; else g.rupa += tot;
+        if (MINYAK_RE.test(p)) g.fitri += tot; else g.rupa += tot;   // Produk Khusus digabung ke Rupa-Rupa (hanya bila dicentang Tampilkan)
         g.hpp += (Number(r['Harga Beli']) || 0) * (Number(r.Jumlah) || 0);
         per.set(k, g);
       });
