@@ -478,6 +478,7 @@
     .hd-in.hd-money { text-align:right; }
     .hd-in.late { color:#c62828; font-weight:700; }
     .hd-xl td.hd-wide { min-width:11rem; }
+    .hd-xl td.hd-mid { min-width:8rem; }
     .hd-add { width:auto; margin:.4rem 0 .2rem; }
     .hd-note { font-size:.8rem; color:var(--muted); margin:.6rem .5rem 1rem; }
     :root[data-theme="dark"] .hd-btn { background:#1e3a26; color:#9be2a8; border-color:#2e5a3a; }
@@ -2075,7 +2076,7 @@
     function pdLaporan(k) {
       const [y, m] = k.split('-').map(Number), akhir = pdIso(new Date(y, m, 0));
       const q = String(tabState.penjualan_piutang.search || '').toLowerCase();
-      const cocok = it => !q || [it.supplier, it.faktur, it.ket].some(x => String(x || '').toLowerCase().includes(q));
+      const cocok = it => !q || [it.supplier, it.faktur, it.ket, it.sales, it.kdcus, it.status].some(x => String(x || '').toLowerCase().includes(q));
       const lunas = [], belum = [];
       pdData.items.filter(cocok).forEach(it => {
         (it.bayar || []).forEach(b => { if (String(b.tgl).slice(0, 7) === k) lunas.push({ it, b }); });
@@ -2085,56 +2086,119 @@
         }
       });
       lunas.sort((a, b) => String(a.b.tgl).localeCompare(String(b.b.tgl)));
-      belum.sort((a, b) => String(a.it.tgl).localeCompare(String(b.it.tgl)) || String(a.it.tempo).localeCompare(String(b.it.tempo)));
+      belum.sort((a, b) => String(a.it.tgl).localeCompare(String(b.it.tgl)) || String(a.it.faktur || '').localeCompare(String(b.it.faktur || '')));
       return { lunas, belum, totL: lunas.reduce((t, x) => t + (Number(x.b.jumlah) || 0), 0), totB: belum.reduce((t, x) => t + x.sisa, 0) };
     }
     const pdAkhir = () => { const [y, m] = pdBulan.split('-').map(Number); return pdIso(new Date(y, m, 0)); };
     const pdTglBaru = () => { const h = pdHariIni(); return h.slice(0, 7) === pdBulan ? h : pdAkhir(); };
     let pdFokus = null;
+    const PD_KOL = [['sales', 'NAMA SALES'], ['faktur', 'NO FAKTUR'], ['tgl', 'TANGGAL'], ['supplier', 'NAMA TOKO'], ['sisa', 'SISA'], ['status', 'STATUS'], ['kdcus', 'KD CUS']];
     function renderPiutang() {
       pdInit();
       const bl = pdBulanList();
       if (!bl.includes(pdBulan)) pdBulan = bl[0];
-      const L = pdLaporan(pdBulan), hari = pdHariIni();
-      const supplier = [...new Set(pdData.items.map(i => String(i.supplier || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+      const L = pdLaporan(pdBulan);
+      const daftar = f => [...new Set(pdData.items.map(i => String(i[f] || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+      const dl = (id, f) => '<datalist id="' + id + '">' + daftar(f).map(s => '<option value="' + pe(s) + '">').join('') + '</datalist>';
       const inp = (type, f, val, cls) => '<input type="' + type + '" class="hd-in' + (cls ? ' ' + cls : '') + '" data-f="' + f + '" value="' + pe(val == null ? '' : val) + '"' +
-        (type === 'text' && cls !== 'hd-money' ? ' maxlength="100" autocomplete="off"' : '') + (f === 'supplier' ? ' list="pdSup"' : '') + (cls === 'hd-money' ? ' inputmode="numeric" placeholder="0"' : '') + '>';
-      const uang = v => Number(v) > 0 ? pdFmt(v) : '';
-      let h = '<datalist id="pdSup">' + supplier.map(s => '<option value="' + pe(s) + '">').join('') + '</datalist>' +
+        (type === 'text' && cls !== 'hd-money' ? ' maxlength="100" autocomplete="off"' : '') + ({ supplier: ' list="pdSup"', sales: ' list="pdSales"', status: ' list="pdStat" placeholder="BELUM LUNAS"' }[f] || '') +
+        (cls === 'hd-money' ? ' inputmode="numeric" placeholder="0"' : '') + '>';
+      let h = dl('pdSup', 'supplier') + dl('pdSales', 'sales') + dl('pdStat', 'status') +
         '<div class="hd-bar"><label>Bulan <select id="pdBulan">' + bl.map(k => '<option value="' + k + '"' + (k === pdBulan ? ' selected' : '') + '>' + pdBlnNama(k) + '</option>').join('') + '</select></label>' +
-        '<button class="btn-sm" style="width:auto" type="button" onclick="unduhPiutang()">⬇ Unduh Excel</button></div>' +
-        '<div class="hd-xl"><div class="hd-judul">LAPORAN PIUTANG DAGANG DARI PELANGGAN</div><div class="hd-sub">' + pdBlnNama(pdBulan) + '</div>';
-      // 2. Belum dibayar
-      h += '<div class="hd-sec">PIUTANG DAGANG YG BELUM DIBAYAR PELANGGAN</div><table><thead><tr><th>No</th><th>Tgl Faktur</th><th>Jatuh Tempo</th><th>Pelanggan</th><th>Produk</th><th>Nominal</th><th></th></tr></thead><tbody>';
-      if (!L.belum.length) h += '<tr><td colspan="7" class="center">Tidak ada piutang yang belum dibayar</td></tr>';
+        '<button class="btn-sm btn-upload" style="width:auto" type="button" data-act="upload">⬆ Upload Excel</button><input type="file" id="pdFile" accept=".xlsx,.xls">' +
+        '<button class="btn-sm" style="width:auto" type="button" onclick="unduhPiutang()">⬇ Unduh Excel</button><span class="hd-err" id="pdMsg"></span></div>' +
+        '<div class="hd-xl"><div class="hd-judul">LAPORAN PIUTANG DAGANG</div><div class="hd-sub">' + pdBlnNama(pdBulan) + '</div>' +
+        '<div class="hd-sec">PIUTANG DAGANG YG BELUM DIBAYAR PELANGGAN</div><table><thead><tr><th>NO</th>' + PD_KOL.map(k => '<th>' + k[1] + '</th>').join('') + '<th></th></tr></thead><tbody>';
+      if (!L.belum.length) h += '<tr><td colspan="9" class="center">Tidak ada piutang yang belum dibayar</td></tr>';
       L.belum.forEach((x, i) => {
-        const it = x.it, telat = pdStatus(it).sisa > 0 && String(it.tempo) < hari;
-        h += '<tr data-id="' + pe(it.id) + '"><td class="center">' + (i + 1) + '</td><td>' + inp('date', 'tgl', it.tgl) + '</td><td>' + inp('date', 'tempo', it.tempo, telat ? 'late' : '') +
-          '</td><td class="hd-wide">' + inp('text', 'supplier', it.supplier) + '</td><td class="hd-wide">' + inp('text', 'ket', it.ket) + '</td><td>' + inp('text', 'sisa', uang(x.sisa), 'hd-money') +
+        const it = x.it;
+        h += '<tr data-id="' + pe(it.id) + '"><td class="center">' + (i + 1) + '</td><td class="hd-mid">' + inp('text', 'sales', it.sales) + '</td><td class="hd-mid">' + inp('text', 'faktur', it.faktur) +
+          '</td><td>' + inp('date', 'tgl', it.tgl) + '</td><td class="hd-wide">' + inp('text', 'supplier', it.supplier) + '</td><td>' + inp('text', 'sisa', Number(x.sisa) > 0 ? pdFmt(x.sisa) : '', 'hd-money') +
+          '</td><td class="hd-mid">' + inp('text', 'status', it.status) + '</td><td class="hd-mid">' + inp('text', 'kdcus', it.kdcus) +
           '</td><td style="white-space:nowrap"><button class="hd-btn" type="button" data-act="lunas" title="Tandai sudah dilunasi pelanggan">✓ Lunas</button>' +
           '<button class="lr-x" type="button" data-act="hapus" title="Hapus baris ini">×</button></td></tr>';
       });
-      h += '<tr class="hd-tot"><td colspan="5">TOTAL</td><td class="num" id="pdTotB">' + pdFmt(L.totB) + '</td><td></td></tr></tbody></table>' +
+      h += '<tr class="hd-tot"><td colspan="5">TOTAL</td><td class="num" id="pdTotB">' + pdFmt(L.totB) + '</td><td colspan="3"></td></tr></tbody></table>' +
         '<button class="btn-sm btn-upload hd-add" type="button" data-act="addB">+ Baris</button></div>';
-      h += '<div class="hd-note">Klik sel untuk mengisi atau mengubah; total dihitung otomatis dan data tersimpan di perangkat ini. Tombol ✓ Lunas dipakai bila pelanggan sudah melunasi; baris akan hilang dari daftar mulai bulan pelunasan. Total tabel ini yang masuk ke Neraca sebagai Piutang Dagang. Jatuh tempo merah = sudah terlambat. Cadangkan sesekali lewat Unduh Excel.</div>';
+      h += '<div class="hd-note">Isi manual: klik + Baris lalu klik sel untuk mengisi. Upload Excel: file dengan kolom NAMA SALES, NO FAKTUR, TANGGAL, NAMA TOKO, SISA, STATUS, KD CUS; faktur yang sudah ada diperbarui, yang baru ditambahkan. Total dihitung otomatis dan masuk ke Neraca sebagai Piutang Dagang. Tombol ✓ Lunas dipakai bila pelanggan sudah melunasi. Data tersimpan di perangkat ini.</div>';
       document.getElementById('pdBody').innerHTML = h;
-      if (pdFokus) { const r = document.querySelector('#pdBody tr[data-id="' + pdFokus + '"] [data-f="supplier"]'); if (r) r.focus(); pdFokus = null; }
+      if (pdFokus) { const r = document.querySelector('#pdBody tr[data-id="' + pdFokus + '"] [data-f="sales"]'); if (r) r.focus(); pdFokus = null; }
     }
     function pdTotal() {
-      const L = pdLaporan(pdBulan), g = id => document.getElementById(id);
-      if (g('pdTotL')) g('pdTotL').textContent = pdFmt(L.totL);
-      if (g('pdTotB')) g('pdTotB').textContent = pdFmt(L.totB);
+      const e = document.getElementById('pdTotB');
+      if (e) e.textContent = pdFmt(pdLaporan(pdBulan).totB);
     }
+    const pdDibayar = (it, s) => (it.bayar || []).filter(p => !s || String(p.tgl) <= s).reduce((t, p) => t + (Number(p.jumlah) || 0), 0);
     function pdUbah(el) {
       const tr = el.closest('tr[data-id]'), it = tr && pdData.items.find(x => x.id === tr.dataset.id);
       if (!it) return;
-      const b = (it.bayar || []).find(x => x.id === tr.dataset.bid), f = el.dataset.f, v = el.value.trim(), n = Number(v.replace(/\D/g, '')) || 0;
-      if (f === 'supplier' || f === 'ket') it[f] = v;
-      else if (f === 'tgl' || f === 'tempo') { if (!pdDate(v)) return; it[f] = v; if (f === 'tgl' && String(it.tempo) < v) it.tempo = pdTambahHari(v, 30); }
-      else if (f === 'btgl' && b) { if (!pdDate(v)) return; b.tgl = v; if (it.tipe === 'lunas') { it.tgl = v; it.tempo = v; } }
-      else if (f === 'bjml' && b) { b.jumlah = n; if (it.tipe === 'lunas') it.jumlah = n; }
-      else if (f === 'sisa') it.jumlah = n + (it.bayar || []).filter(p => String(p.tgl) <= pdAkhir()).reduce((t, p) => t + (Number(p.jumlah) || 0), 0);
+      const f = el.dataset.f, v = el.value.trim(), n = Number(v.replace(/\D/g, '')) || 0;
+      if (['supplier', 'sales', 'faktur', 'status', 'kdcus'].includes(f)) it[f] = v;
+      else if (f === 'tgl') { if (!pdDate(v)) return; it.tgl = v; it.tempo = pdTambahHari(v, 30); }
+      else if (f === 'sisa') it.jumlah = n + pdDibayar(it, pdAkhir());
       pdSimpan();
+    }
+    // ---- Upload Excel piutang ----
+    function pdBacaTgl(v) {
+      if (v instanceof Date && !isNaN(v)) { const d = new Date(Math.round(v.getTime() / 864e5) * 864e5); return pdIso(d); }
+      if (typeof v === 'number' && v > 20000 && v < 80000) { const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0') + '-' + String(d.getUTCDate()).padStart(2, '0'); }
+      const t = String(v || '').trim();
+      let m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (m) return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+      m = t.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2,4})$/);
+      if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; const iso = y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); return pdDate(iso) ? iso : ''; }
+      return '';
+    }
+    const pdBacaUang = v => typeof v === 'number' ? Math.round(v) : Number(String(v || '').replace(/,\d{1,2}$/, '').replace(/\D/g, '')) || 0;
+    async function pdUpload(file) {
+      const msg = t => { const e = document.getElementById('pdMsg'); if (e) { e.textContent = t; e.className = 'hd-err'; } };
+      if (!window.XLSX) { alert('Pustaka Excel belum termuat. Cek koneksi internet lalu muat ulang halaman.'); return; }
+      let wb;
+      try { wb = XLSX.read(await file.arrayBuffer(), { type: 'array', cellDates: true }); } catch (e) { msg('File tidak bisa dibaca sebagai Excel.'); return; }
+      const norm = x => String(x == null ? '' : x).toUpperCase().replace(/[^A-Z0-9]/g, '');
+      const cari = { sales: c => c.includes('SALES'), faktur: c => c.includes('FAKTUR') || c === 'NOFAK' || c === 'INVOICE', tgl: c => c.startsWith('TANGGAL') || c.startsWith('TGL'),
+        supplier: c => c.includes('TOKO') || c === 'PELANGGAN' || c === 'CUSTOMER', sisa: c => c.startsWith('SISA'), status: c => c.startsWith('STATUS'), kdcus: c => (c.startsWith('KD') || c.startsWith('KODE')) && c.includes('CUS') };
+      const rows = [];
+      wb.SheetNames.forEach(sn => {
+        const aoa = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: true, defval: '' });
+        const hi = aoa.findIndex(r => { const c = r.map(norm); return c.some(cari.supplier) && c.some(cari.sisa); });
+        if (hi < 0) return;
+        const hdr = aoa[hi].map(norm), col = {};
+        Object.keys(cari).forEach(k => { col[k] = hdr.findIndex(c => cari[k](c)); });
+        aoa.slice(hi + 1).forEach(r => {
+          const g = k => col[k] >= 0 ? r[col[k]] : '', toko = String(g('supplier')).trim(), faktur = String(g('faktur')).trim();
+          if (!toko && !faktur) return;
+          rows.push({ sales: String(g('sales')).trim(), faktur, tgl: pdBacaTgl(g('tgl')), supplier: toko, sisa: pdBacaUang(g('sisa')), status: String(g('status')).trim(), kdcus: String(g('kdcus')).trim() });
+        });
+      });
+      if (!rows.length) { msg('Kolom NAMA TOKO dan SISA tidak ditemukan di file ini.'); return; }
+      const ada = new Map(pdData.items.filter(i => i.faktur).map(i => [String(i.faktur).trim().toUpperCase(), i]));
+      const dipakai = new Set();
+      let baru = 0, ubah = 0, maks = '';
+      rows.forEach(r => {
+        if (r.tgl > maks) maks = r.tgl;
+        const key = r.faktur.toUpperCase(), it = key && ada.get(key);
+        if (it) {
+          if (r.sisa <= 0) return;   // sisa 0 di file → ikut ditawarkan untuk ditandai lunas
+          dipakai.add(it);
+          ['sales', 'supplier', 'status', 'kdcus'].forEach(f => { if (r[f]) it[f] = r[f]; });
+          if (r.tgl) { it.tgl = r.tgl; it.tempo = pdTambahHari(r.tgl, 30); }
+          it.jumlah = r.sisa + pdDibayar(it);
+          ubah++;
+        } else if (r.sisa > 0) {
+          const d = r.tgl || pdHariIni(), it2 = { id: pdId(), sales: r.sales, faktur: r.faktur, tgl: d, tempo: pdTambahHari(d, 30), supplier: r.supplier, jumlah: r.sisa, status: r.status, kdcus: r.kdcus, ket: '', bayar: [] };
+          pdData.items.push(it2); dipakai.add(it2); if (key) ada.set(key, it2);
+          baru++;
+        }
+      });
+      if (maks) pdBulan = maks.slice(0, 7);
+      const tglL = pdTglBaru(), hilang = pdData.items.filter(i => !dipakai.has(i) && String(i.tgl) <= tglL && pdStatus(i).sisa > 0);
+      if (hilang.length && confirm(hilang.length + ' faktur yang sudah tercatat tidak ada di file ini (kemungkinan sudah dilunasi).\nTandai sudah lunas per ' + pdTgl(tglL) + '?'))
+        hilang.forEach(i => { (i.bayar = i.bayar || []).push({ id: pdId(), tgl: tglL, jumlah: pdStatus(i).sisa, ket: 'Tidak ada di upload' }); });
+      pdSimpan();
+      renderPiutang();
+      const e = document.getElementById('pdMsg');
+      if (e) { e.textContent = '✓ ' + baru + ' faktur ditambahkan, ' + ubah + ' diperbarui.'; e.className = 'hd-err ok'; }
     }
     (function pdEvents() {
       const box = document.getElementById('table-penjualan_piutang');
@@ -2142,13 +2206,10 @@
         const btn = e.target.closest && e.target.closest('[data-act]');
         if (!btn) return;
         const act = btn.dataset.act, tr = btn.closest('tr[data-id]'), it = tr && pdData.items.find(x => x.id === tr.dataset.id), d = pdTglBaru();
+        if (act === 'upload') { document.getElementById('pdFile').click(); return; }
         if (act === 'addB') {
           const id = pdId();
-          pdData.items.push({ id, supplier: '', faktur: '', tgl: d, tempo: pdTambahHari(d, 30), jumlah: 0, ket: '', bayar: [] });
-          pdFokus = id;
-        } else if (act === 'addS') {
-          const id = pdId();
-          pdData.items.push({ id, supplier: '', faktur: '', tgl: d, tempo: d, jumlah: 0, ket: '', tipe: 'lunas', bayar: [{ id: pdId(), tgl: d, jumlah: 0, ket: '' }] });
+          pdData.items.push({ id, sales: '', faktur: '', tgl: d, tempo: pdTambahHari(d, 30), supplier: '', jumlah: 0, status: '', kdcus: '', ket: '', bayar: [] });
           pdFokus = id;
         } else if (!it) return;
         else if (act === 'lunas') {
@@ -2156,12 +2217,8 @@
           if (sisa <= 0) return;
           (it.bayar = it.bayar || []).push({ id: pdId(), tgl: d < it.tgl ? it.tgl : d, jumlah: sisa, ket: '' });
         } else if (act === 'hapus') {
-          if (!confirm('Hapus baris piutang ' + (it.supplier || '(kosong)') + '?')) return;
+          if (!confirm('Hapus baris piutang ' + (it.supplier || it.faktur || '(kosong)') + '?')) return;
           pdData.items = pdData.items.filter(x => x !== it);
-        } else if (act === 'hapusS') {
-          if (!confirm('Hapus baris pembayaran ' + (it.supplier || '(kosong)') + '?')) return;
-          if (it.tipe === 'lunas') pdData.items = pdData.items.filter(x => x !== it);
-          else it.bayar = (it.bayar || []).filter(x => x.id !== tr.dataset.bid);
         } else return;
         pdSimpan();
         renderPiutang();
@@ -2176,6 +2233,7 @@
       });
       box.addEventListener('change', e => {
         const el = e.target;
+        if (el.id === 'pdFile') { const f = el.files && el.files[0]; el.value = ''; if (f) pdUpload(f); return; }
         if (el.id === 'pdBulan') { pdBulan = el.value; renderPiutang(); return; }
         if (!el.classList || !el.classList.contains('hd-in')) return;
         pdUbah(el);
@@ -2190,26 +2248,18 @@
       const L = pdLaporan(pdBulan), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(PD_BLN[+pdBulan.slice(5, 7) - 1]);
       const garis = { style: 'thin' }, bd = { top: garis, bottom: garis, left: garis, right: garis };
       const tgl = iso => { const d = pdDate(iso); return d ? new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) : ''; };
-      [8, 13, 13, 34, 26, 16].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
-      const judul = (r, t, sz) => { ws.mergeCells(r, 2, r, 6); const c = ws.getCell(r, 2); c.value = t; c.font = { bold: true, size: sz }; c.alignment = { horizontal: 'center' }; };
-      judul(2, 'LAPORAN PIUTANG DAGANG DARI PELANGGAN', 14); judul(3, pdBlnNama(pdBulan), 12);
-      let r = 5;
-      const tabel = (sec, head, rows, dateCols, total) => {
-        ws.getCell(r, 2).value = sec; ws.getCell(r, 2).font = { bold: true }; r++;
-        [head, ...rows, total].forEach((baris, i) => {
-          baris.forEach((v, j) => {
-            const c = ws.getCell(r, j + 2); c.value = v; c.border = bd;
-            if (!i) { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2600AA' } }; c.alignment = { horizontal: 'center' }; }
-            else if (typeof v === 'number') c.numFmt = '#,##0';
-            else if (dateCols.includes(j) && v) { c.numFmt = 'dd/mm/yyyy'; c.alignment = { horizontal: 'center' }; }
-            if (i === rows.length + 1) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE4EC' } }; }
-          });
-          r++;
-        });
-        r += 2;
-      };
-      tabel('PIUTANG DAGANG YG BELUM DIBAYAR PELANGGAN', ['TGL FAKTUR', 'JATUH TEMPO', 'PELANGGAN', 'PRODUK', 'NOMINAL'],
-        L.belum.map(x => [tgl(x.it.tgl), tgl(x.it.tempo), x.it.supplier, x.it.ket || '', x.sisa]), [0, 1], ['TOTAL', '', '', '', L.totB]);
+      [3, 6, 18, 16, 13, 34, 16, 16, 12].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      [['LAPORAN PIUTANG DAGANG', 14], [pdBlnNama(pdBulan), 12]].forEach(([t, sz], i) => { ws.mergeCells(2 + i, 2, 2 + i, 9); const c = ws.getCell(2 + i, 2); c.value = t; c.font = { bold: true, size: sz }; c.alignment = { horizontal: 'center' }; });
+      const isi = [['NO', ...PD_KOL.map(k => k[1])], ...L.belum.map((x, i) => [i + 1, x.it.sales || '', x.it.faktur || '', tgl(x.it.tgl), x.it.supplier || '', x.sisa, x.it.status || '', x.it.kdcus || '']),
+        ['TOTAL', '', '', '', '', L.totB, '', '']];
+      isi.forEach((baris, i) => baris.forEach((v, j) => {
+        const c = ws.getCell(5 + i, j + 2); c.value = v; c.border = bd;
+        if (!i) { c.font = { bold: true }; c.alignment = { horizontal: 'center' }; }
+        else if (j === 5) c.numFmt = '#,##0';
+        else if (j === 3 && v) { c.numFmt = 'dd/mm/yyyy'; c.alignment = { horizontal: 'center' }; }
+        else if (j === 0) c.alignment = { horizontal: 'center' };
+        if (i === isi.length - 1) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE4EC' } }; }
+      }));
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
       a.download = 'LAPORAN PIUTANG DAGANG ' + pdBlnNama(pdBulan) + '.xlsx';
