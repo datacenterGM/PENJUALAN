@@ -466,6 +466,19 @@
     .hd-pay div { padding:.1rem 0; }
     .hd-payform { display:flex; gap:.6rem; flex-wrap:wrap; align-items:flex-end; margin-top:.4rem; }
     tr.hd-tot td { font-weight:700; background:#fde4ec; }
+    .hd-xl { margin:.6rem .5rem; overflow-x:auto; }
+    .hd-xl .hd-judul { text-align:center; font-weight:700; font-size:1.05rem; }
+    .hd-xl .hd-sub { text-align:center; font-weight:700; margin-bottom:.4rem; }
+    .hd-xl .hd-sec { font-weight:700; margin:1rem 0 .35rem; }
+    .hd-xl th, .hd-xl td { border:1px solid var(--border); }
+    #hdBulan { padding:.35rem .55rem; border:1px solid var(--border); border-radius:6px; background:var(--card); color:var(--text); font-family:inherit; }
+    .hd-in { width:100%; min-width:6rem; border:1px solid transparent; background:transparent; padding:.25rem .35rem; font:inherit; color:var(--text); border-radius:4px; }
+    .hd-in:hover { border-color:var(--border); }
+    .hd-in:focus { border-color:#0d47a1; background:var(--card); outline:none; }
+    .hd-in.hd-money { text-align:right; }
+    .hd-in.late { color:#c62828; font-weight:700; }
+    .hd-xl td.hd-wide { min-width:11rem; }
+    .hd-add { width:auto; margin:.4rem 0 .2rem; }
     .hd-note { font-size:.8rem; color:var(--muted); margin:.6rem .5rem 1rem; }
     :root[data-theme="dark"] .hd-btn { background:#1e3a26; color:#9be2a8; border-color:#2e5a3a; }
     :root[data-theme="dark"] .hd-btn:hover { background:#27502f; }
@@ -1770,142 +1783,138 @@
       const e = document.getElementById(id);
       if (e) { e.textContent = teks; e.className = 'hd-err' + (ok ? ' ok' : ''); }
     }
-    // Form dibuat sekali (tidak ikut digambar ulang) agar isian yang sedang diketik tidak hilang.
     function hdInit() {
-      if (document.getElementById('hdForm')) return;
-      const hari = hdHariIni();
-      document.getElementById('table-penjualan_hutang').innerHTML =
-        '<div id="hdForm" class="hd-form"><h3>Catat Hutang Dagang Baru</h3><div class="hd-grid">' +
-        '<label>Supplier<input type="text" id="hdSupplier" list="hdSup" maxlength="80" autocomplete="off" placeholder="Nama supplier"></label>' +
-        '<label>No. Faktur / Nota<input type="text" id="hdFaktur" maxlength="40" autocomplete="off" placeholder="Opsional"></label>' +
-        '<label>Tanggal Faktur<input type="date" id="hdTgl" value="' + hari + '"></label>' +
-        '<label>Jatuh Tempo<input type="date" id="hdJt" value="' + hdTambahHari(hari, 30) + '"></label>' +
-        '<label>Jumlah (Rp)<input type="text" id="hdJumlah" class="hd-money" inputmode="numeric" autocomplete="off" placeholder="0"></label>' +
-        '<label>Keterangan<input type="text" id="hdKet" maxlength="120" autocomplete="off" placeholder="Opsional"></label>' +
-        '</div><button class="btn-sm btn-upload" style="width:auto" type="button" data-act="add">+ Tambah Hutang</button><span class="hd-err" id="hdMsg"></span></div>' +
-        '<div id="hdBody"></div>';
+      const box = document.getElementById('table-penjualan_hutang');
+      if (!document.getElementById('hdBody')) box.innerHTML = '<div id="hdBody"></div>';
     }
+    const HD_BLN = ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'];
+    const hdBlnNama = k => HD_BLN[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4);
+    let hdBulan = null;
+    function hdBulanList() {
+      const s = new Set([hdHariIni().slice(0, 7)]);
+      hdData.items.forEach(i => { if (hdDate(i.tgl)) s.add(i.tgl.slice(0, 7)); (i.bayar || []).forEach(b => { if (hdDate(b.tgl)) s.add(b.tgl.slice(0, 7)); }); });
+      return [...s].sort().reverse();
+    }
+    // Susunan laporan seperti Excel: pembayaran di bulan itu + faktur yang masih belum dibayar pada akhir bulan itu
+    function hdLaporan(k) {
+      const [y, m] = k.split('-').map(Number), akhir = hdIso(new Date(y, m, 0));
+      const q = String(tabState.penjualan_hutang.search || '').toLowerCase();
+      const cocok = it => !q || [it.supplier, it.faktur, it.ket].some(x => String(x || '').toLowerCase().includes(q));
+      const lunas = [], belum = [];
+      hdData.items.filter(cocok).forEach(it => {
+        (it.bayar || []).forEach(b => { if (String(b.tgl).slice(0, 7) === k) lunas.push({ it, b }); });
+        if (String(it.tgl) <= akhir) {
+          const sisa = Math.max(0, (Number(it.jumlah) || 0) - (it.bayar || []).filter(b => String(b.tgl) <= akhir).reduce((t, b) => t + (Number(b.jumlah) || 0), 0));
+          if (sisa > 0 || (!(Number(it.jumlah) > 0) && !(it.bayar || []).length)) belum.push({ it, sisa });
+        }
+      });
+      lunas.sort((a, b) => String(a.b.tgl).localeCompare(String(b.b.tgl)));
+      belum.sort((a, b) => String(a.it.tgl).localeCompare(String(b.it.tgl)) || String(a.it.tempo).localeCompare(String(b.it.tempo)));
+      return { lunas, belum, totL: lunas.reduce((t, x) => t + (Number(x.b.jumlah) || 0), 0), totB: belum.reduce((t, x) => t + x.sisa, 0) };
+    }
+    const hdAkhir = () => { const [y, m] = hdBulan.split('-').map(Number); return hdIso(new Date(y, m, 0)); };
+    const hdTglBaru = () => { const h = hdHariIni(); return h.slice(0, 7) === hdBulan ? h : hdAkhir(); };
+    let hdFokus = null;
     function renderHutang() {
       hdInit();
-      const all = hdItems(), list = hdTampil(all), rekap = hdRekap(all);
-      const sum = f => all.reduce((t, x) => t + f(x), 0);
-      const total = sum(x => Number(x.it.jumlah) || 0), bayar = sum(x => x.bayar), sisa = sum(x => x.sisa), telat = sum(x => x.sisa > 0 && x.telat > 0 ? x.sisa : 0);
-      const kpi = (l, v, sub, warna) => '<div class="kpi"' + (warna ? ' style="border-left-color:' + warna + '"' : '') + '><div class="kl">' + l + '</div><div class="kv">Rp ' + hdFmt(v) + '</div><div class="ks">' + sub + '</div></div>';
+      const bl = hdBulanList();
+      if (!bl.includes(hdBulan)) hdBulan = bl[0];
+      const L = hdLaporan(hdBulan), hari = hdHariIni();
       const supplier = [...new Set(hdData.items.map(i => String(i.supplier || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'id'));
+      const inp = (type, f, val, cls) => '<input type="' + type + '" class="hd-in' + (cls ? ' ' + cls : '') + '" data-f="' + f + '" value="' + pe(val == null ? '' : val) + '"' +
+        (type === 'text' && cls !== 'hd-money' ? ' maxlength="100" autocomplete="off"' : '') + (f === 'supplier' ? ' list="hdSup"' : '') + (cls === 'hd-money' ? ' inputmode="numeric" placeholder="0"' : '') + '>';
+      const uang = v => Number(v) > 0 ? hdFmt(v) : '';
       let h = '<datalist id="hdSup">' + supplier.map(s => '<option value="' + pe(s) + '">').join('') + '</datalist>' +
-        '<div class="kpi-cards hd-kpi">' + kpi('Total Hutang Dicatat', total, hdData.items.length + ' faktur') + kpi('Sudah Dibayar', bayar, 'Dari seluruh faktur') +
-        kpi('Sisa Hutang', sisa, all.filter(x => x.sisa > 0).length + ' faktur belum lunas', '#e65100') + kpi('Sudah Jatuh Tempo', telat, 'Sisa yang terlambat dibayar', '#c62828') + '</div>';
-      h += '<div class="hd-bar"><h3>Rekap Sisa Hutang per Supplier</h3><button class="btn-sm" style="width:auto" type="button" onclick="unduhHutang()">⬇ Unduh Excel</button></div>';
-      if (!rekap.length) h += '<div class="empty-msg">Tidak ada hutang yang belum lunas</div>';
-      else {
-        const t = k => rekap.reduce((s, g) => s + g[k], 0);
-        h += '<table><thead><tr><th>Supplier</th><th>Belum Jatuh Tempo</th><th>Terlambat 1-30 hari</th><th>Terlambat &gt; 30 hari</th><th>Total Sisa</th></tr></thead><tbody>' +
-          rekap.map(g => '<tr><td>' + pe(g.nama) + '</td>' + [g.belum, g.t30, g.t30p, g.total].map(v => '<td class="num">' + hdFmt(v) + '</td>').join('') + '</tr>').join('') +
-          '<tr class="hd-tot"><td>TOTAL</td>' + ['belum', 't30', 't30p', 'total'].map(k => '<td class="num">' + hdFmt(t(k)) + '</td>').join('') + '</tr></tbody></table>';
-      }
-      const opsi = [['BELUM', 'Belum lunas'], ['TELAT', 'Terlambat'], ['LUNAS', 'Lunas'], ['SEMUA', 'Semua']];
-      h += '<div class="hd-bar"><h3>Daftar Hutang</h3><select id="hdFilter">' + opsi.map(o => '<option value="' + o[0] + '"' + (o[0] === hdFilter ? ' selected' : '') + '>' + o[1] + '</option>').join('') + '</select></div>';
-      if (!list.length) h += '<div class="empty-msg">' + (hdData.items.length ? 'Tidak ada hutang untuk filter ini' : 'Belum ada hutang yang dicatat') + '</div>';
-      else {
-        h += '<table><thead><tr><th>Supplier</th><th>No. Faktur</th><th>Tgl Faktur</th><th>Jatuh Tempo</th><th>Jumlah</th><th>Dibayar</th><th>Sisa</th><th>Status</th><th>Aksi</th></tr></thead><tbody>';
-        list.forEach(x => {
-          const it = x.it, id = pe(it.id);
-          h += '<tr><td>' + pe(it.supplier) + '</td><td class="center">' + pe(it.faktur || '-') + '</td><td class="center">' + hdTgl(it.tgl) + '</td><td class="center">' + hdTgl(it.tempo) +
-            '</td><td class="num">' + hdFmt(it.jumlah) + '</td><td class="num">' + hdFmt(x.bayar) + '</td><td class="num"><b>' + hdFmt(x.sisa) + '</b></td><td><span class="hd-st ' + x.cls + '">' + pe(x.st) +
-            '</span></td><td style="white-space:nowrap"><button class="hd-btn" type="button" data-act="buka" data-id="' + id + '">' + (x.sisa > 0 ? 'Bayar / Rincian' : 'Rincian') + '</button>' +
-            '<button class="lr-x" type="button" data-act="hapus" data-id="' + id + '" title="Hapus hutang ini">×</button></td></tr>';
-          if (hdBuka === it.id) {
-            const pays = (it.bayar || []).slice().sort((a, b) => String(a.tgl).localeCompare(String(b.tgl)));
-            h += '<tr class="hd-det"><td colspan="9">' + (it.ket ? '<div class="hd-pay">Keterangan: ' + pe(it.ket) + '</div>' : '') +
-              '<div class="hd-pay"><b>Riwayat pembayaran</b>' + (pays.length ? pays.map(b => '<div>' + hdTgl(b.tgl) + ' — Rp ' + hdFmt(b.jumlah) + (b.ket ? ' (' + pe(b.ket) + ')' : '') +
-                '<button class="lr-x" type="button" data-act="hapusbayar" data-id="' + id + '" data-bid="' + pe(b.id) + '" title="Hapus pembayaran ini">×</button></div>').join('') : '<div>Belum ada pembayaran.</div>') + '</div>' +
-              (x.sisa > 0 ? '<div class="hd-payform"><label>Tanggal bayar<input type="date" id="hdPT" value="' + hdHariIni() + '"></label>' +
-                '<label>Jumlah (Rp)<input type="text" id="hdPJ" class="hd-money" inputmode="numeric" autocomplete="off" value="' + hdFmt(x.sisa) + '"></label>' +
-                '<label>Keterangan<input type="text" id="hdPK" maxlength="80" autocomplete="off" placeholder="Opsional (mis. transfer BCA)"></label>' +
-                '<button class="btn-sm btn-upload" style="width:auto" type="button" data-act="bayar" data-id="' + id + '">Simpan Pembayaran</button>' +
-                '<button class="btn-sm" style="width:auto" type="button" data-act="tutup">Tutup</button><span class="hd-err" id="hdMsg2"></span></div>' : '') + '</td></tr>';
-          }
-        });
-        h += '</tbody></table>';
-      }
-      h += '<div class="hd-note">Hutang dicatat manual dan tersimpan di perangkat ini (bukan dari file Excel penjualan), jadi cadangkan sesekali lewat Unduh Excel. Filter Bulan dan Sales tidak berlaku di tab ini; kolom pencarian berlaku untuk supplier, no. faktur, dan keterangan.</div>';
+        '<div class="hd-bar"><label>Bulan <select id="hdBulan">' + bl.map(k => '<option value="' + k + '"' + (k === hdBulan ? ' selected' : '') + '>' + hdBlnNama(k) + '</option>').join('') + '</select></label>' +
+        '<button class="btn-sm" style="width:auto" type="button" onclick="unduhHutang()">⬇ Unduh Excel</button></div>' +
+        '<div class="hd-xl"><div class="hd-judul">LAPORAN HUTANG DAGANG KE SUPPLIER</div><div class="hd-sub">' + hdBlnNama(hdBulan) + '</div>';
+      // 1. Sudah dibayar
+      h += '<div class="hd-sec">HUTANG DAGANG YG SUDAH DI BAYAR</div><table><thead><tr><th>No</th><th>Tgl Bayar</th><th>Supplier</th><th>Barang</th><th>Nominal Bayar</th><th></th></tr></thead><tbody>';
+      h += L.lunas.length ? L.lunas.map((x, i) => '<tr data-id="' + pe(x.it.id) + '" data-bid="' + pe(x.b.id) + '"><td class="center">' + (i + 1) + '</td><td>' + inp('date', 'btgl', x.b.tgl) +
+        '</td><td class="hd-wide">' + inp('text', 'supplier', x.it.supplier) + '</td><td class="hd-wide">' + inp('text', 'ket', x.it.ket) + '</td><td>' + inp('text', 'bjml', uang(x.b.jumlah), 'hd-money') +
+        '</td><td class="center"><button class="lr-x" type="button" data-act="hapusS" title="Hapus baris ini">×</button></td></tr>').join('')
+        : '<tr><td colspan="6" class="center">Belum ada pembayaran di bulan ini</td></tr>';
+      h += '<tr class="hd-tot"><td colspan="4">TOTAL</td><td class="num" id="hdTotL">' + hdFmt(L.totL) + '</td><td></td></tr></tbody></table>' +
+        '<button class="btn-sm btn-upload hd-add" type="button" data-act="addS">+ Baris</button>';
+      // 2. Belum dibayar
+      h += '<div class="hd-sec">HUTANG DAGANG YG BELUM DI BAYAR</div><table><thead><tr><th>No</th><th>Tgl Invoice</th><th>Jatuh Tempo</th><th>Supplier</th><th>Produk</th><th>Nominal</th><th></th></tr></thead><tbody>';
+      if (!L.belum.length) h += '<tr><td colspan="7" class="center">Tidak ada hutang yang belum dibayar</td></tr>';
+      L.belum.forEach((x, i) => {
+        const it = x.it, telat = hdStatus(it).sisa > 0 && String(it.tempo) < hari;
+        h += '<tr data-id="' + pe(it.id) + '"><td class="center">' + (i + 1) + '</td><td>' + inp('date', 'tgl', it.tgl) + '</td><td>' + inp('date', 'tempo', it.tempo, telat ? 'late' : '') +
+          '</td><td class="hd-wide">' + inp('text', 'supplier', it.supplier) + '</td><td class="hd-wide">' + inp('text', 'ket', it.ket) + '</td><td>' + inp('text', 'sisa', uang(x.sisa), 'hd-money') +
+          '</td><td style="white-space:nowrap"><button class="hd-btn" type="button" data-act="lunas" title="Pindahkan ke tabel Sudah di Bayar">✓ Lunas</button>' +
+          '<button class="lr-x" type="button" data-act="hapus" title="Hapus baris ini">×</button></td></tr>';
+      });
+      h += '<tr class="hd-tot"><td colspan="5">TOTAL</td><td class="num" id="hdTotB">' + hdFmt(L.totB) + '</td><td></td></tr></tbody></table>' +
+        '<button class="btn-sm btn-upload hd-add" type="button" data-act="addB">+ Baris</button></div>';
+      h += '<div class="hd-note">Klik sel untuk mengisi atau mengubah; total dihitung otomatis dan data tersimpan di perangkat ini. Tombol ✓ Lunas memindahkan hutang ke tabel Sudah di Bayar. Jatuh tempo merah = sudah terlambat. Cadangkan sesekali lewat Unduh Excel.</div>';
       document.getElementById('hdBody').innerHTML = h;
+      if (hdFokus) { const r = document.querySelector('#hdBody tr[data-id="' + hdFokus + '"] [data-f="supplier"]'); if (r) r.focus(); hdFokus = null; }
     }
-    function hdTambah() {
-      const g = id => document.getElementById(id), v = id => g(id).value.trim();
-      const supplier = v('hdSupplier'), tgl = v('hdTgl'), jt = v('hdJt') || tgl, jumlah = Number(v('hdJumlah').replace(/\D/g, '')) || 0;
-      if (!supplier) { hdPesan('hdMsg', 'Nama supplier belum diisi.'); g('hdSupplier').focus(); return; }
-      if (!hdDate(tgl)) { hdPesan('hdMsg', 'Tanggal faktur belum diisi.'); return; }
-      if (!hdDate(jt) || jt < tgl) { hdPesan('hdMsg', 'Jatuh tempo tidak boleh kosong atau sebelum tanggal faktur.'); return; }
-      if (jumlah <= 0) { hdPesan('hdMsg', 'Jumlah hutang harus lebih dari 0.'); g('hdJumlah').focus(); return; }
-      hdData.items.push({ id: hdId(), supplier, faktur: v('hdFaktur'), tgl, tempo: jt, jumlah, ket: v('hdKet'), bayar: [] });
-      if (!hdSimpan()) { hdData.items.pop(); return; }
-      ['hdSupplier', 'hdFaktur', 'hdJumlah', 'hdKet'].forEach(i => { g(i).value = ''; });
-      g('hdTgl').value = hdHariIni();
-      g('hdJt').value = hdTambahHari(hdHariIni(), 30);
-      delete g('hdJt').dataset.manual;
-      renderHutang();
-      hdPesan('hdMsg', '✓ Hutang dicatat.', true);
-      g('hdSupplier').focus();
+    function hdTotal() {
+      const L = hdLaporan(hdBulan), g = id => document.getElementById(id);
+      if (g('hdTotL')) g('hdTotL').textContent = hdFmt(L.totL);
+      if (g('hdTotB')) g('hdTotB').textContent = hdFmt(L.totB);
     }
-    function hdBayar(id) {
-      const it = hdData.items.find(x => x.id === id);
+    function hdUbah(el) {
+      const tr = el.closest('tr[data-id]'), it = tr && hdData.items.find(x => x.id === tr.dataset.id);
       if (!it) return;
-      const sisa = hdStatus(it).sisa, g = x => document.getElementById(x);
-      const tgl = g('hdPT').value, jml = Number(g('hdPJ').value.replace(/\D/g, '')) || 0;
-      if (!hdDate(tgl)) { hdPesan('hdMsg2', 'Tanggal pembayaran belum diisi.'); return; }
-      if (jml <= 0) { hdPesan('hdMsg2', 'Jumlah pembayaran harus lebih dari 0.'); return; }
-      if (jml > sisa) { hdPesan('hdMsg2', 'Jumlah melebihi sisa hutang (Rp ' + hdFmt(sisa) + ').'); return; }
-      it.bayar = it.bayar || [];
-      it.bayar.push({ id: hdId(), tgl, jumlah: jml, ket: g('hdPK').value.trim() });
-      if (!hdSimpan()) { it.bayar.pop(); return; }
-      if (hdStatus(it).sisa <= 0) hdBuka = null;
-      renderHutang();
+      const b = (it.bayar || []).find(x => x.id === tr.dataset.bid), f = el.dataset.f, v = el.value.trim(), n = Number(v.replace(/\D/g, '')) || 0;
+      if (f === 'supplier' || f === 'ket') it[f] = v;
+      else if (f === 'tgl' || f === 'tempo') { if (!hdDate(v)) return; it[f] = v; if (f === 'tgl' && String(it.tempo) < v) it.tempo = hdTambahHari(v, 30); }
+      else if (f === 'btgl' && b) { if (!hdDate(v)) return; b.tgl = v; if (it.tipe === 'lunas') { it.tgl = v; it.tempo = v; } }
+      else if (f === 'bjml' && b) { b.jumlah = n; if (it.tipe === 'lunas') it.jumlah = n; }
+      else if (f === 'sisa') it.jumlah = n + (it.bayar || []).filter(p => String(p.tgl) <= hdAkhir()).reduce((t, p) => t + (Number(p.jumlah) || 0), 0);
+      hdSimpan();
     }
     (function hdEvents() {
       const box = document.getElementById('table-penjualan_hutang');
       box.addEventListener('click', e => {
-        const b = e.target.closest && e.target.closest('[data-act]');
-        if (!b) return;
-        const act = b.dataset.act, id = b.dataset.id;
-        if (act === 'add') hdTambah();
-        else if (act === 'buka') { hdBuka = hdBuka === id ? null : id; renderHutang(); }
-        else if (act === 'tutup') { hdBuka = null; renderHutang(); }
-        else if (act === 'bayar') hdBayar(id);
-        else if (act === 'hapus') {
-          const it = hdData.items.find(x => x.id === id);
-          if (!it || !confirm('Hapus hutang ' + it.supplier + (it.faktur ? ' (' + it.faktur + ')' : '') + ' beserta seluruh riwayat pembayarannya?')) return;
-          hdData.items = hdData.items.filter(x => x.id !== id);
-          if (hdBuka === id) hdBuka = null;
-          hdSimpan();
-          renderHutang();
-        } else if (act === 'hapusbayar') {
-          const it = hdData.items.find(x => x.id === id);
-          if (!it || !confirm('Hapus pembayaran ini? Sisa hutang akan bertambah kembali.')) return;
-          it.bayar = (it.bayar || []).filter(x => x.id !== b.dataset.bid);
-          hdSimpan();
-          renderHutang();
-        }
+        const btn = e.target.closest && e.target.closest('[data-act]');
+        if (!btn) return;
+        const act = btn.dataset.act, tr = btn.closest('tr[data-id]'), it = tr && hdData.items.find(x => x.id === tr.dataset.id), d = hdTglBaru();
+        if (act === 'addB') {
+          const id = hdId();
+          hdData.items.push({ id, supplier: '', faktur: '', tgl: d, tempo: hdTambahHari(d, 30), jumlah: 0, ket: '', bayar: [] });
+          hdFokus = id;
+        } else if (act === 'addS') {
+          const id = hdId();
+          hdData.items.push({ id, supplier: '', faktur: '', tgl: d, tempo: d, jumlah: 0, ket: '', tipe: 'lunas', bayar: [{ id: hdId(), tgl: d, jumlah: 0, ket: '' }] });
+          hdFokus = id;
+        } else if (!it) return;
+        else if (act === 'lunas') {
+          const sisa = hdStatus(it).sisa;
+          if (sisa <= 0) return;
+          (it.bayar = it.bayar || []).push({ id: hdId(), tgl: d < it.tgl ? it.tgl : d, jumlah: sisa, ket: '' });
+        } else if (act === 'hapus') {
+          if (!confirm('Hapus baris hutang ' + (it.supplier || '(kosong)') + '?')) return;
+          hdData.items = hdData.items.filter(x => x !== it);
+        } else if (act === 'hapusS') {
+          if (!confirm('Hapus baris pembayaran ' + (it.supplier || '(kosong)') + '?')) return;
+          if (it.tipe === 'lunas') hdData.items = hdData.items.filter(x => x !== it);
+          else it.bayar = (it.bayar || []).filter(x => x.id !== tr.dataset.bid);
+        } else return;
+        hdSimpan();
+        renderHutang();
       });
       box.addEventListener('input', e => {
         const el = e.target;
-        if (el.classList && el.classList.contains('hd-money')) {
-          const angka = Number(el.value.replace(/\D/g, '')) || 0;
-          el.value = angka ? angka.toLocaleString('id-ID') : '';
-        } else if (el.id === 'hdJt') el.dataset.manual = '1';
+        if (!el.classList || !el.classList.contains('hd-money')) return;
+        const angka = Number(el.value.replace(/\D/g, '')) || 0;
+        el.value = angka ? angka.toLocaleString('id-ID') : '';
+        hdUbah(el);
+        hdTotal();
       });
       box.addEventListener('change', e => {
         const el = e.target;
-        if (el.id === 'hdFilter') { hdFilter = el.value; renderHutang(); }
-        else if (el.id === 'hdTgl') {
-          const jt = document.getElementById('hdJt');
-          if (jt && !jt.dataset.manual && hdDate(el.value)) jt.value = hdTambahHari(el.value, 30);
-        }
+        if (el.id === 'hdBulan') { hdBulan = el.value; renderHutang(); return; }
+        if (!el.classList || !el.classList.contains('hd-in')) return;
+        hdUbah(el);
+        if (el.type === 'date') renderHutang(); else hdTotal();
       });
       box.addEventListener('keydown', e => {
-        if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
-        if (e.target.closest('#hdForm')) hdTambah();
-        else if (e.target.closest('.hd-payform') && hdBuka) hdBayar(hdBuka);
+        if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('hd-in')) e.target.blur();
       });
     })();
     function hdSheet(wb, nama, judul, sub, h, rows, angka, adaTotal) {
@@ -1962,21 +1971,34 @@
     }
     async function unduhHutang() {
       if (!window.ExcelJS) { alert('Pustaka Excel belum termuat. Cek koneksi internet lalu muat ulang halaman.'); return; }
-      if (!hdData.items.length) { alert('Belum ada data hutang yang dicatat.'); return; }
-      const all = hdItems(), rekap = hdRekap(all), list = hdTampil(all);
-      const tgl = new Date().toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
-      const label = { BELUM: 'Belum Lunas', TELAT: 'Terlambat', LUNAS: 'Lunas', SEMUA: 'Semua' }[hdFilter];
-      const wb = new ExcelJS.Workbook();
-      const tot = k => rekap.reduce((s, g) => s + g[k], 0);
-      hdSheet(wb, 'Rekap per Supplier', 'REKAP SISA HUTANG PER SUPPLIER', 'Per ' + tgl,
-        ['Supplier', 'Belum Jatuh Tempo', 'Terlambat 1-30 hari', 'Terlambat > 30 hari', 'Total Sisa'],
-        rekap.map(g => [g.nama, g.belum, g.t30, g.t30p, g.total]).concat([['TOTAL', tot('belum'), tot('t30'), tot('t30p'), tot('total')]]), [1, 2, 3, 4], true);
-      hdSheet(wb, 'Daftar Hutang', 'DAFTAR HUTANG DAGANG - ' + label.toUpperCase(), 'Per ' + tgl,
-        ['Supplier', 'No. Faktur', 'Tgl Faktur', 'Jatuh Tempo', 'Jumlah', 'Dibayar', 'Sisa', 'Status', 'Keterangan'],
-        list.map(x => [x.it.supplier, x.it.faktur || '-', hdTgl(x.it.tgl), hdTgl(x.it.tempo), Number(x.it.jumlah) || 0, x.bayar, x.sisa, x.st, x.it.ket || '']), [4, 5, 6], false);
+      const L = hdLaporan(hdBulan), wb = new ExcelJS.Workbook(), ws = wb.addWorksheet(HD_BLN[+hdBulan.slice(5, 7) - 1]);
+      const garis = { style: 'thin' }, bd = { top: garis, bottom: garis, left: garis, right: garis };
+      const tgl = iso => { const d = hdDate(iso); return d ? new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) : ''; };
+      [8, 13, 13, 34, 26, 16].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+      const judul = (r, t, sz) => { ws.mergeCells(r, 2, r, 6); const c = ws.getCell(r, 2); c.value = t; c.font = { bold: true, size: sz }; c.alignment = { horizontal: 'center' }; };
+      judul(2, 'LAPORAN HUTANG DAGANG KE SUPPLIER', 14); judul(3, hdBlnNama(hdBulan), 12);
+      let r = 5;
+      const tabel = (sec, head, rows, dateCols, total) => {
+        ws.getCell(r, 2).value = sec; ws.getCell(r, 2).font = { bold: true }; r++;
+        [head, ...rows, total].forEach((baris, i) => {
+          baris.forEach((v, j) => {
+            const c = ws.getCell(r, j + 2); c.value = v; c.border = bd;
+            if (!i) { c.font = { bold: true, color: { argb: 'FFFFFFFF' } }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF2600AA' } }; c.alignment = { horizontal: 'center' }; }
+            else if (typeof v === 'number') c.numFmt = '#,##0';
+            else if (dateCols.includes(j) && v) { c.numFmt = 'dd/mm/yyyy'; c.alignment = { horizontal: 'center' }; }
+            if (i === rows.length + 1) { c.font = { bold: true }; c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFDE4EC' } }; }
+          });
+          r++;
+        });
+        r += 2;
+      };
+      tabel('HUTANG DAGANG YG SUDAH DI BAYAR', ['TGL BAYAR', 'SUPPLIER', 'BARANG', 'NOMINAL BAYAR'],
+        L.lunas.map(x => [tgl(x.b.tgl), x.it.supplier, x.it.ket || '', Number(x.b.jumlah) || 0]), [0], ['TOTAL', '', '', L.totL]);
+      tabel('HUTANG DAGANG YG BELUM DI BAYAR', ['TGL INVOICE', 'JATUH TEMPO', 'SUPPLIER', 'PRODUK', 'NOMINAL'],
+        L.belum.map(x => [tgl(x.it.tgl), tgl(x.it.tempo), x.it.supplier, x.it.ket || '', x.sisa]), [0, 1], ['TOTAL', '', '', '', L.totB]);
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      a.download = 'Laporan Hutang Dagang.xlsx';
+      a.download = 'LAPORAN HUTANG DAGANG ' + hdBlnNama(hdBulan) + '.xlsx';
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
