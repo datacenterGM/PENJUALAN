@@ -2338,7 +2338,8 @@
       const sd = semua.filter(c => c.k <= k);
       const laba = sd.reduce((t, c) => t + lrAgg(sd, c.k).bersih, 0);
       const priveKum = Object.keys(nbData.bln).filter(x => x <= k).reduce((t, x) => t + (Number(nbData.bln[x].prive) || 0), 0);
-      const hutang = hdSisaPer(akhir);
+      const hdAuto = hdSisaPer(akhir), hdManual = e.hutang != null && e.hutang !== '';
+      const hutang = hdManual ? Number(e.hutang) || 0 : hdAuto;
       const pdAuto = pdSisaPer(akhir), pdManual = e.piutang != null && e.piutang !== '';
       const piutang = pdManual ? Number(e.piutang) || 0 : pdAuto;
       const lancar = g('kas') + g('bank') + piutang + g('persediaan'), aset = lancar + g('tetap');
@@ -2355,7 +2356,7 @@
       add('in', 'Aset Tetap (kendaraan, peralatan, dll.)', g('tetap'), 'tetap');
       add('grand', 'TOTAL ASET', aset);
       add('sec', 'KEWAJIBAN', '');
-      add('item', 'Hutang Dagang (otomatis, dari tab Hutang Dagang)', hutang);
+      R.push({ t: 'in', l: 'Hutang Dagang', v: hutang, f: 'hutang', hd: true });
       add('in', 'Hutang Lainnya', g('hutangLain'), 'hutangLain');
       add('tot', 'TOTAL KEWAJIBAN', kew);
       add('sec', 'MODAL', '');
@@ -2366,7 +2367,7 @@
       add('tot', 'TOTAL MODAL', modal);
       add('grand', 'TOTAL KEWAJIBAN + MODAL', kew + modal);
       add('sel', 'SELISIH (Aset − Kewajiban − Modal)', sel);
-      return { k, akhir, R, sel, pdAuto, pdManual };
+      return { k, akhir, R, sel, pdAuto, pdManual, hdAuto, hdManual };
     }
     function nbStatus(sel) {
       if (Math.abs(sel) < 1) return { ok: true, teks: '✓ Seimbang: Total Aset sama dengan Kewajiban + Modal.' };
@@ -2384,14 +2385,14 @@
         '<span class="hd-err" id="nbMsg"></span></h3>' +
         '<table><thead><tr><th>Keterangan</th><th>Jumlah (Rp)</th></tr></thead><tbody>';
       nb.R.forEach((row, ri) => {
-        h += '<tr class="' + (row.t === 'in' ? 'nb-row-in' : 'lr-' + row.t) + '"><td class="lr-l">' + pe(row.l) + (row.pd ? ' <span class="nb-pd" id="nbPdInfo">' + nbPdInfo(nb) + '</span>' : '') + '</td>';
+        h += '<tr class="' + (row.t === 'in' ? 'nb-row-in' : 'lr-' + row.t) + '"><td class="lr-l">' + pe(row.l) + (row.pd ? ' <span class="nb-pd" id="nbPdInfo">' + nbPdInfo(nb) + '</span>' : row.hd ? ' <span class="nb-pd" id="nbHdInfo">' + nbHdInfo(nb) + '</span>' : '') + '</td>';
         if (row.t === 'sec' || row.t === 'sub') h += '<td></td>';
         else if (row.t === 'in') h += '<td class="num"><input class="lr-in nb-in" inputmode="numeric" autocomplete="off" placeholder="0" data-f="' + row.f + '" data-k="' + nb.k + '" value="' + (row.v ? hdFmt(row.v) : '') + '"></td>';
         else h += '<td class="num" data-r="' + ri + '">' + hdFmt(row.v) + '</td>';
         h += '</tr>';
       });
       h += '</tbody></table><div class="nb-status ' + (st.ok ? 'ok' : 'bad') + '" id="nbStatus">' + pe(st.teks) + '</div>' +
-        '<div class="lr-note">Neraca sederhana untuk gambaran internal. Bulan mengikuti filter Bulan (bila "Semua Bulan", dipakai bulan terakhir). Hutang Dagang = sisa hutang pada akhir bulan itu. ' +
+        '<div class="lr-note">Neraca sederhana untuk gambaran internal. Bulan mengikuti filter Bulan (bila "Semua Bulan", dipakai bulan terakhir). Hutang Dagang otomatis = sisa hutang pada akhir bulan itu dari tab Hutang Dagang; bila diketik manual, angka manual yang dipakai. ' +
         'Laba Bersih = akumulasi Laba Rugi dari bulan pertama data sampai bulan ini, jadi pastikan biaya operasional tiap bulan sudah diisi. ' +
         'Piutang Dagang otomatis = sisa piutang pada akhir bulan itu dari tab Piutang Dagang; bila diketik manual, angka manual yang dipakai (tombol ↺ Otomatis untuk kembali). Kas, Bank, Persediaan, Aset Tetap, dan Hutang Lainnya diisi manual sesuai kondisi akhir bulan. Angka tersimpan di perangkat ini.</div></div>';
       box.innerHTML = h;
@@ -2400,12 +2401,18 @@
       return nb.pdManual ? '(manual · otomatis Rp ' + hdFmt(nb.pdAuto) + ') <button class="hd-btn" type="button" data-act="pdAuto" title="Kembali ke angka otomatis dari tab Piutang Dagang">↺ Otomatis</button>'
         : '(otomatis dari tab Piutang Dagang · bisa diubah manual)';
     }
+    function nbHdInfo(nb) {
+      return nb.hdManual ? '(manual · otomatis Rp ' + hdFmt(nb.hdAuto) + ') <button class="hd-btn" type="button" data-act="hdAuto" title="Kembali ke angka otomatis dari tab Hutang Dagang">↺ Otomatis</button>'
+        : '(otomatis dari tab Hutang Dagang · bisa diubah manual)';
+    }
     function nbRefresh() {
       const nb = nbBuild();
       if (!nb) return;
       document.querySelectorAll('#table-penjualan_neraca td[data-r]').forEach(td => { const row = nb.R[+td.dataset.r]; if (row) td.textContent = hdFmt(row.v); });
       const pi = document.getElementById('nbPdInfo');
       if (pi) pi.innerHTML = nbPdInfo(nb);
+      const hi = document.getElementById('nbHdInfo');
+      if (hi) hi.innerHTML = nbHdInfo(nb);
       const st = nbStatus(nb.sel), e = document.getElementById('nbStatus');
       if (e) { e.textContent = st.teks; e.className = 'nb-status ' + (st.ok ? 'ok' : 'bad'); }
     }
@@ -2417,19 +2424,19 @@
         const angka = Number(el.value.replace(/\D/g, '')) || 0, f = el.dataset.f, k = el.dataset.k;
         el.value = angka ? angka.toLocaleString('id-ID') : '';
         if (f === 'modal') nbData.modal = angka;
-        else if (f === 'piutang') { nbData.bln[k] = nbData.bln[k] || {}; if (el.value.trim() === '') delete nbData.bln[k].piutang; else nbData.bln[k].piutang = angka; }
+        else if (f === 'piutang' || f === 'hutang') { nbData.bln[k] = nbData.bln[k] || {}; if (el.value.trim() === '') delete nbData.bln[k][f]; else nbData.bln[k][f] = angka; }
         else { nbData.bln[k] = nbData.bln[k] || {}; if (angka) nbData.bln[k][f] = angka; else delete nbData.bln[k][f]; }
         nbSimpan();
         nbRefresh();
       });
       box.addEventListener('change', e => {
-        if (e.target.dataset && e.target.dataset.f === 'piutang' && e.target.value.trim() === '') renderNeraca();
+        if (e.target.dataset && (e.target.dataset.f === 'piutang' || e.target.dataset.f === 'hutang') && e.target.value.trim() === '') renderNeraca();
       });
       box.addEventListener('click', e => {
-        const pa = e.target.closest && e.target.closest('[data-act="pdAuto"]');
+        const pa = e.target.closest && e.target.closest('[data-act="pdAuto"],[data-act="hdAuto"]');
         if (pa) {
           const nb = nbBuild();
-          if (nb && nbData.bln[nb.k]) { delete nbData.bln[nb.k].piutang; nbSimpan(); }
+          if (nb && nbData.bln[nb.k]) { delete nbData.bln[nb.k][pa.dataset.act === 'pdAuto' ? 'piutang' : 'hutang']; nbSimpan(); }
           renderNeraca();
           return;
         }
