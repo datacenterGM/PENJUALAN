@@ -1186,6 +1186,15 @@
     const isCash  = r => /^cash$/i.test(String(r.Pembayaran || '').trim());
     const isTempo = r => /^tempo$/i.test(String(r.Pembayaran || '').trim());
 
+    // Tab Rupa-Rupa: Produk Khusus ikut masuk hanya bila "Tampilkan" Produk Khusus dicentang.
+    function setRupaTabs() {
+      const ok = r => { const p = String(r.Produk || ''); return !MINYAK_RE.test(p) && (khususTampil || !NONPKP_RE.test(p)); };
+      tabState.cash_rupa.data = allData.filter(r => isCash(r) && ok(r));
+      tabState.tempo_rupa.data = allData.filter(r => isTempo(r) && ok(r));
+      tabState.penjualan_rupa.data = allData.filter(r => ok(r) && (isCash(r) || isTempo(r)));
+      ['cash_rupa', 'tempo_rupa', 'penjualan_rupa'].forEach(k => { tabState[k].filtered = tabState[k].data; tabState[k].page = 1; tabState[k].dirty = true; });
+    }
+
     function buildTabData() {
       analyzeInvoices();
 
@@ -1204,12 +1213,10 @@
 
       tabState.lengkap.data     = allData;
       tabState.cash_fitri.data  = allData.filter(r => CASH(r) && MNYK(r));
-      tabState.cash_rupa.data   = allData.filter(r => CASH(r) && !MNYK(r) && !NPKP(r));
       tabState.tempo_fitri.data = allData.filter(r => TMPO(r) && MNYK(r));
-      tabState.tempo_rupa.data  = allData.filter(r => TMPO(r) && !MNYK(r) && !NPKP(r));
       // Tab gabungan per kelompok produk: mencakup Cash dan Tempo.
       tabState.penjualan_fitri.data = allData.filter(r => MNYK(r) && (CASH(r) || TMPO(r)));
-      tabState.penjualan_rupa.data  = allData.filter(r => !MNYK(r) && !NPKP(r) && (CASH(r) || TMPO(r)));
+      setRupaTabs();   // Rupa-Rupa (+ Produk Khusus bila dicentang Tampilkan)
       tabState.penjualan_nonpkp.data = allData.filter(r => NPKP(r) && (CASH(r) || TMPO(r)));
 
       for (const key of Object.keys(tabState)) {
@@ -2999,7 +3006,7 @@
         on = cb.checked;
         try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) {}
         apply();
-        if (currentTab === 'penjualan_labarugi') renderLabaRugi();
+        if (allData.length) { setRupaTabs(); renderTab(currentTab); }
       });
       apply();
     })();
