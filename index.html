@@ -2336,6 +2336,7 @@
       const e = nbData.bln[k] || {}, g = f => Number(e[f]) || 0;
       const [y, m] = k.split('-').map(Number);
       const akhir = hdIso(new Date(y, m, 0));
+      const namaBln = new Date(y, m - 1, 1).toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
       // Modal per bulan: Modal Awal Bulan = Total Modal bulan lalu (otomatis) atau diisi manual.
       const blnE = kk => nbData.bln[kk] || {};
       const labaBln = kk => lrAgg(semua, kk).bersih;
@@ -2366,9 +2367,9 @@
       add('in', 'Hutang Lainnya', g('hutangLain'), 'hutangLain');
       add('tot', 'TOTAL KEWAJIBAN', kew);
       add('sec', 'MODAL (Modal Awal + Laba Bersih − Prive)', '');
-      R.push({ t: 'in', l: 'Modal Awal Bulan', v: maAwal, f: 'modalAwal', ma: true });
-      add('item', '(+) Laba Bersih bulan ini (otomatis, dari Laba Rugi)', laba);
-      add('in', '(−) Prive (pengambilan pemilik) bulan ini', g('prive'), 'prive');
+      R.push({ t: 'in', l: 'Modal Awal ' + namaBln, v: maAwal, f: 'modalAwal', ma: true });
+      add('item', '(+) Laba Bersih ' + namaBln + ' (otomatis, dari Laba Rugi)', laba);
+      add('in', '(−) Prive (pengambilan pemilik) ' + namaBln, g('prive'), 'prive');
       add('tot', 'TOTAL MODAL', modal);
       add('grand', 'TOTAL KEWAJIBAN + MODAL', kew + modal);
       add('sel', 'SELISIH (Aset − Kewajiban − Modal)', sel);
