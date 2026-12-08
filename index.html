@@ -2365,7 +2365,7 @@
       R.push({ t: 'in', l: 'Hutang Dagang', v: hutang, f: 'hutang', hd: true });
       add('in', 'Hutang Lainnya', g('hutangLain'), 'hutangLain');
       add('tot', 'TOTAL KEWAJIBAN', kew);
-      add('sec', 'MODAL', '');
+      add('sec', 'MODAL (Modal Awal + Laba Bersih − Prive)', '');
       R.push({ t: 'in', l: 'Modal Awal Bulan', v: maAwal, f: 'modalAwal', ma: true });
       add('item', '(+) Laba Bersih bulan ini (otomatis, dari Laba Rugi)', laba);
       add('in', '(−) Prive (pengambilan pemilik) bulan ini', g('prive'), 'prive');
@@ -2397,6 +2397,7 @@
         h += '</tr>';
       });
       h += '</tbody></table><div class="nb-status ' + (st.ok ? 'ok' : 'bad') + '" id="nbStatus">' + pe(st.teks) + '</div>' +
+        '<div class="lr-note"><b>Modal Awal (bulan pertama) = (Kas + Brankas + Bank + Persediaan + Piutang + aset lain) − Total Hutang</b>, memakai angka awal bulan.</div>' +
         '<div class="lr-note">Neraca sederhana untuk gambaran internal. Bulan mengikuti filter Bulan (bila "Semua Bulan", dipakai bulan terakhir). Hutang Dagang otomatis = sisa hutang pada akhir bulan itu dari tab Hutang Dagang; bila diketik manual, angka manual yang dipakai. ' +
         'Modal dihitung per bulan: Total Modal = Modal Awal Bulan + Laba Bersih bulan ini − Prive bulan ini. Modal Awal Bulan otomatis = Total Modal bulan lalu, dan bisa diisi manual. ' +
         'Piutang Dagang otomatis = sisa piutang pada akhir bulan itu dari tab Piutang Dagang; bila diketik manual, angka manual yang dipakai (tombol ↺ Otomatis untuk kembali). Kas, Bank, Persediaan, Aset Tetap, dan Hutang Lainnya diisi manual sesuai kondisi akhir bulan. Angka tersimpan di perangkat ini.</div></div>';
