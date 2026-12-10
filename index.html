@@ -566,6 +566,7 @@
         <input type="text" class="search-box" id="globalSearch" placeholder="Cari produk / customer / faktur...">
         
         <button class="menu-btn" id="exportBtn" type="button" style="display:none" onclick="unduhData()" title="Simpan tabel yang sedang tampil (sesuai filter) ke Excel">⬇ Simpan Excel</button>
+        <button class="menu-btn" id="exportBtn1" type="button" style="display:none" onclick="unduhDataV1()" title="Simpan Excel versi simple (susunan kolom seperti laporan manual)">⬇ Simpan Excel v1</button>
         <div class="menu-wrap">
           <button class="menu-btn" id="menuBtn" type="button">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -1047,6 +1048,7 @@
         monthSel.style.display = 'none';
         salesSel.style.display = 'none';
         document.getElementById('exportBtn').style.display = 'none';
+        document.getElementById('exportBtn1').style.display = 'none';
         return;
       }
       
@@ -2588,8 +2590,58 @@
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
 
+    // ===== Simpan Excel v1 (simple): tabel mulai B3, kolom seperti laporan manual =====
+    async function unduhDataV1() {
+      if (!window.ExcelJS) { alert('Pustaka Excel belum termuat. Cek koneksi internet lalu muat ulang halaman.'); return; }
+      const key = currentTab, st = tabState[key];
+      if (!EXPORT_TABS.includes(key) || !st) return;
+      if (st.dirty) applyFilter(key);
+      const rows = (st.filtered || []).filter(r => !batalMap[fkey(r)] && !r._pair);
+      if (!rows.length) { alert('Tidak ada data untuk disimpan.'); return; }
+      const head = ['Tanggal', 'No. Faktur', 'Sales', 'Customer', 'Alamat', 'Produk', 'Jumlah', 'Satuan', 'TOTAL FAKTUR', 'Kd Customer'];
+      const lebar = [13, 18, 11, 28, 24, 30, 9, 9, 15, 16];
+      const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Data');
+      const garis = { style: 'thin', color: { argb: 'FFBFBFBF' } }, bd = { top: garis, bottom: garis, left: garis, right: garis };
+      lebar.forEach((w, i) => { ws.getColumn(i + 2).width = w; });
+      ws.getColumn(1).width = 4;
+      head.forEach((h, i) => {
+        const c = ws.getCell(3, i + 2);
+        c.value = h; c.border = bd;
+        c.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+        c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF0D47A1' } };
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+      });
+      const tglObj = t => { const m = String(t || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/); if (!m) return t || ''; const y = m[3].length === 2 ? 2000 + +m[3] : +m[3]; return new Date(Date.UTC(y, +m[2] - 1, +m[1])); };
+      const seen = new Set();
+      let r = 4;
+      rows.forEach(x => {
+        const fk = fkey(x), first = !fk || !seen.has(fk); if (fk) seen.add(fk);
+        const v = [tglObj(x.Tanggal), x['No. Faktur'] || '', x.Sales || '', x.Customer || '', x.Alamat || '', x.Produk || '',
+          Number(x.Jumlah) || 0, x.Satuan || '', first ? (fk ? (invTotals.get(fk) || 0) : (Number(x.Total) || 0)) : null, x['Kd Customer'] || ''];
+        v.forEach((val, i) => {
+          const c = ws.getCell(r, i + 2);
+          c.value = val; c.border = bd;
+          if (i === 0) { c.numFmt = 'dd/mm/yyyy'; c.alignment = { horizontal: 'center' }; }
+          else if (i === 6 || i === 8) c.numFmt = '#,##0';
+          else if (i === 7) c.alignment = { horizontal: 'center' };
+        });
+        r++;
+      });
+      ws.views = [{ state: 'frozen', ySplit: 3 }];
+      ws.autoFilter = { from: { row: 3, column: 2 }, to: { row: 3, column: head.length + 1 } };
+      const tabBtn = document.querySelector('#tabs .tab[data-tab="' + key + '"]');
+      const nmTab = (tabBtn ? tabBtn.textContent : key).trim().replace(/[\\\/:*?"<>|]/g, '-');
+      const bln = monthSel.value ? monthSel.options[monthSel.selectedIndex].text.trim() : 'Semua Bulan';
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([await wb.xlsx.writeBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.download = nmTab + ' v1 - ' + bln.replace(/[\\\/:*?"<>|]/g, '-') + (salesFilter ? ' - ' + salesSel.options[salesSel.selectedIndex].text.trim() : '') + '.xlsx';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+
     function renderTab(key) {
       { const eb = document.getElementById('exportBtn'); if (eb) eb.style.display = EXPORT_TABS.includes(key) ? '' : 'none'; }
+      { const e1 = document.getElementById('exportBtn1'); if (e1) e1.style.display = EXPORT_TABS.includes(key) ? '' : 'none'; }
       if (tabState[key].dirty) applyFilter(key);
       updateKpi(key);
       if (key === 'batal') { renderBatal(); return; }
