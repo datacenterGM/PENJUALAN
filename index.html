@@ -2616,7 +2616,7 @@
       let r = 4;
       rows.forEach(x => {
         const fk = fkey(x), first = !fk || !seen.has(fk); if (fk) seen.add(fk);
-        const v = [tglObj(x.Tanggal), x['No. Faktur'] || '', x.Sales || '', x.Customer || '', x.Alamat || '', x.Produk || '',
+        const v = [tglObj(x.Tanggal), first ? (x['No. Faktur'] || '') : '', x.Sales || '', x.Customer || '', x.Alamat || '', x.Produk || '',
           Number(x.Jumlah) || 0, x.Satuan || '', first ? (fk ? (invTotals.get(fk) || 0) : (Number(x.Total) || 0)) : null, x['Kd Customer'] || ''];
         v.forEach((val, i) => {
           const c = ws.getCell(r, i + 2);
