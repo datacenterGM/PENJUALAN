@@ -2596,8 +2596,19 @@
       const key = currentTab, st = tabState[key];
       if (!EXPORT_TABS.includes(key) || !st) return;
       if (st.dirty) applyFilter(key);
-      const rows = (st.filtered || []).filter(r => !batalMap[fkey(r)] && !r._pair);
-      if (!rows.length) { alert('Tidak ada data untuk disimpan.'); return; }
+      const rows0 = (st.filtered || []).filter(r => !batalMap[fkey(r)] && !r._pair);
+      if (!rows0.length) { alert('Tidak ada data untuk disimpan.'); return; }
+      // Urut tanggal dari yang paling awal (tgl 1 di atas); baris satu faktur tetap berkumpul, urutan di dalam hari yang sama dipertahankan
+      const grp = [], byFk = new Map();
+      rows0.forEach(x => {
+        const fk = fkey(x);
+        let g = fk ? byFk.get(fk) : (grp.length ? grp[grp.length - 1] : null);
+        if (!g) { g = { rows: [], d: '' }; grp.push(g); if (fk) byFk.set(fk, g); }
+        g.rows.push(x);
+        if (!g.d && x.Tanggal) g.d = sortKey(x.Tanggal);
+      });
+      grp.sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : 0));
+      const rows = grp.flatMap(g => g.rows);
       const head = ['Tanggal', 'No. Faktur', 'Sales', 'Customer', 'Alamat', 'Produk', 'Jumlah', 'Satuan', 'TOTAL FAKTUR', 'Kd Customer'];
       const lebar = [13, 18, 11, 28, 24, 30, 9, 9, 15, 16];
       const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('Data');
